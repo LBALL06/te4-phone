@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
@@ -404,7 +404,18 @@ input,textarea{font:inherit;color:inherit}
 #login .lglink{color:#64aaff;font-size:15px;padding:6px}
 #login .lgmsg{min-height:18px;font-size:14px;color:#ff6961}
 #stDay{display:none;font-size:14px}
-@media (max-width:520px){#status .ic{display:none}#stDay{display:inline}#homebar{bottom:calc(8px + env(safe-area-inset-bottom))}}
+@media (max-width:520px){#status .ic{display:none}#stDay{display:inline}#homebar{display:none}}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;touch-action:manipulation}
+.ml .mrow{display:block}.ml .mrow .pv{line-height:1.35;max-height:2.7em}.wa .cl .pv{max-height:2.6em}.notif .tx{max-height:3.9em}
+.swp{position:relative;overflow:hidden;flex-shrink:0}
+.swp>.swbg{position:absolute;inset:0;display:flex;align-items:center;padding:0 24px;color:#fff;font-weight:600;font-size:15px;opacity:0;transition:opacity .12s}
+.swp>.swl{justify-content:flex-end}.swp>.swr{justify-content:flex-start}
+.swp.sl>.swl,.swp.sr>.swr{opacity:1}
+.swp>.swbg span{transition:transform .12s}.swp.arm>.swbg span{transform:scale(1.12)}
+.swp>:last-child{position:relative;z-index:1;will-change:transform}
+.ml .swp>.mrow{background:#000}.wa .swwa>.cl{background:#0b141a}
+.swn{border-radius:20px}.swn>.swbg{border-radius:20px}
+
 </style>
 </head>
 <body>
@@ -956,7 +967,7 @@ function WaMain(tab, top) {
       h("div", { class: "hd" }, h("div", { class: "t" }, "Discussions")),
       h("button", { class: "search", style: "width:calc(100% - 32px)", onclick: () => go(WaSearch) }, svg("search"), h("span", null, "Demander à Meta AI ou rechercher")),
       h("div", { class: "seg" }, chip("all", "Toutes"), chip("unread", "Non lues"), chip("fav", "Favoris"), chip("groups", "Groupes")),
-      h("button", { class: "li cl", style: "color:#8696a0", onclick: () => toast("Aucune discussion archivée") }, h("span", { style: "width:52px;display:grid;place-items:center" }, svg("folder")), h("div", { class: "grow nm", style: "font-weight:500;color:#e9edef" }, "Archivées")),
+      h("button", { class: "li cl", style: "color:#8696a0", onclick: () => go(WaArchived) }, h("span", { style: "width:52px;display:grid;place-items:center" }, svg("folder")), h("div", { class: "grow nm", style: "font-weight:500;color:#e9edef" }, "Archivées"), waArchCount() ? h("span", { class: "tiny", style: "color:#8696a0" }, String(waArchCount())) : null),
       rows.map(r => waRow(r.id, r.last)));
     top.update = () => { saveScroll(); render({ noanim: true }); };
   } else if (tab === "calls") {
@@ -2083,13 +2094,13 @@ function MailBox(b, top) {
 }
 function MailRead(id) {
   const m = allMails().find(x => x.id === id); if (!m) return MailHome(null, stack[stack.length - 1]);
-  if (!m.lu) setTimeout(() => docSet(MS, d => { d.lu = d.lu || {}; d.lu[id] = 1; }), 0);
+  if (!m.lu) setTimeout(() => docSet(MS, d => { d.lu = d.lu || {}; d.lu[id] = 1; if (d.nl) delete d.nl[id]; }), 0);
   const trash = () => { docSet(MS, d => { d.del = d.del || {}; d.del[id] = m.del ? 2 : 1; }); toast(m.del ? "Supprimé définitivement" : "Déplacé vers la corbeille"); back(); };
   const move = () => sheet("Déplacer vers…", [{ l: "Archives", f: () => { docSet(MS, d => { d.arc = d.arc || {}; d.arc[id] = 1; if (d.del) delete d.del[id]; }); toast("Archivé"); back(); } }, { l: "Réception", f: () => { docSet(MS, d => { if (d.arc) delete d.arc[id]; if (d.del) delete d.del[id]; }); toast("Remis dans la réception"); back(); } }]);
   return h("div", { class: "view ml" }, h("div", { class: "top" }), navbar("", { color: "#0a84ff", backLabel: "Retour" }),
     h("div", { class: "scroll" }, h("div", { class: "row", style: "padding:6px 16px" }, avatar(m.de, 42, m.de), h("div", { class: "grow" }, h("div", { style: "font-weight:600" }, m.de), h("div", { class: "small mute" }, "À : " + (m.bal === "envoyes" ? m.to : m.bal === "pro" ? ACC.pro : ACC.perso))), h("span", { class: "small mute" }, shortWhen(m.date, m.heure))),
       h("div", { style: "font-size:20px;font-weight:700;padding:10px 16px 0" }, m.obj), h("div", { class: "body" }, m.txt)),
-    h("div", { class: "tb" }, h("button", { onclick: trash, "aria-label": "Supprimer" }, svg("trash")), h("button", { onclick: move, "aria-label": "Déplacer" }, svg("folder")), h("button", { onclick: () => sheet(null, [{ l: "Répondre", f: () => go(MailCompose, { to: m.de, obj: "Re: " + m.obj, from: m.bal === "pro" ? "pro" : "perso" }) }, { l: "Transférer", f: () => go(MailCompose, { obj: "Fwd: " + m.obj, from: m.bal === "pro" ? "pro" : "perso" }) }, { l: "Marquer comme non lu", f: () => { docSet(MS, d => { d.lu = d.lu || {}; delete d.lu[id]; }); back(); } }]) }, svg("reply")), h("button", { onclick: () => go(MailCompose, {}) }, svg("compose"))));
+    h("div", { class: "tb" }, h("button", { onclick: trash, "aria-label": "Supprimer" }, svg("trash")), h("button", { onclick: move, "aria-label": "Déplacer" }, svg("folder")), h("button", { onclick: () => sheet(null, [{ l: "Répondre", f: () => go(MailCompose, { to: m.de, obj: "Re: " + m.obj, from: m.bal === "pro" ? "pro" : "perso" }) }, { l: "Transférer", f: () => go(MailCompose, { obj: "Fwd: " + m.obj, from: m.bal === "pro" ? "pro" : "perso" }) }, { l: "Marquer comme non lu", f: () => { docSet(MS, d => { d.lu = d.lu || {}; delete d.lu[id]; d.nl = d.nl || {}; d.nl[id] = 1; }); back(); } }]) }, svg("reply")), h("button", { onclick: () => go(MailCompose, {}) }, svg("compose"))));
 }
 /* ================= Photos : les tiennes seulement, import ================= */
 async function importMedia() {
@@ -2450,9 +2461,10 @@ function allMsgs() {
 const mailRecu = m => (m.bal === "perso" || m.bal === "pro") && m.de && m.de !== "Moi" && !m.to;
 function allMails() {
   const st = docGet(MS), del = st.del || {}, lu = st.lu || {}, arc = st.arc || {};
-  return D.mails.map(m => Object.assign({}, m, { k: kOf(m.date, m.heure), lu: m.lu || lu[m.id] || MLU[m.id], del: del[m.id], arc: arc[m.id] }))
+  const nl = st.nl || {};
+  return D.mails.map(m => Object.assign({}, m, { k: kOf(m.date, m.heure), lu: !nl[m.id] && !!(m.lu || lu[m.id] || MLU[m.id]), del: del[m.id], arc: arc[m.id] }))
     .concat(S.dbMails.map(m => mailRecu(m)
-      ? Object.assign({}, m, { k: kOf(m.date, m.heure), lu: !!lu[m.id], del: del[m.id], arc: arc[m.id] })
+      ? Object.assign({}, m, { k: kOf(m.date, m.heure), lu: !nl[m.id] && !!lu[m.id], del: del[m.id], arc: arc[m.id] })
       : Object.assign({}, m, { bal: "envoyes", lu: true, k: kOf(m.date, m.heure), de: "Moi", del: del[m.id] })))
     .filter(m => m.del !== 2);
 }
@@ -2478,6 +2490,140 @@ function allMails() {
   new MutationObserver(upd).observe(t, { childList: true, characterData: true, subtree: true });
   upd();
 })();
+
+/* ---------- glisser : notifications, mails, discussions ---------- */
+const SW_TH = 80;
+function swipeable(row, o) {
+  const wrap = h("div", { class: "swp" + (o.cls ? " " + o.cls : "") });
+  if (o.left) wrap.append(h("div", { class: "swbg swl", style: "background:" + (o.left.bg || "#ff3b30") }, h("span", null, o.left.l)));
+  if (o.right) wrap.append(h("div", { class: "swbg swr", style: "background:" + (o.right.bg || "#0a84ff") }, h("span", null, o.right.l)));
+  wrap.append(row);
+  row.style.touchAction = "pan-y";
+  let x0 = null, y0 = 0, dx = 0, mode = null, pid = null;
+  const set = v => { row.style.transform = v ? `translateX(${v}px)` : ""; wrap.classList.toggle("sl", v < 0); wrap.classList.toggle("sr", v > 0); wrap.classList.toggle("arm", Math.abs(v) > SW_TH); };
+  row.addEventListener("pointerdown", e => { if (e.pointerType === "mouse" && e.button !== 0) return; x0 = e.clientX; y0 = e.clientY; dx = 0; mode = null; pid = e.pointerId; row.style.transition = ""; });
+  row.addEventListener("pointermove", e => {
+    if (e.pointerId !== pid || x0 === null) return;
+    const ddx = e.clientX - x0, ddy = e.clientY - y0;
+    if (!mode) { if (Math.abs(ddx) > 10 && Math.abs(ddx) > Math.abs(ddy) * 1.3) { mode = "h"; try { row.setPointerCapture(pid); } catch (er) {} } else if (Math.abs(ddy) > 10) mode = "v"; }
+    if (mode !== "h") return;
+    dx = (ddx < 0 && !o.left) || (ddx > 0 && !o.right) ? 0 : ddx;
+    set(dx);
+  });
+  const end = e => {
+    if (e.pointerId !== pid) return;
+    const was = mode; pid = null; x0 = null; mode = null;
+    if (was !== "h") return;
+    row.__sw = Date.now();
+    const a = dx < -SW_TH ? o.left : dx > SW_TH ? o.right : null;
+    row.style.transition = "transform .2s";
+    if (a && !a.stay) {
+      set(dx < 0 ? -row.offsetWidth - 20 : row.offsetWidth + 20);
+      setTimeout(() => { wrap.style.height = wrap.offsetHeight + "px"; wrap.style.transition = "height .18s, margin .18s"; requestAnimationFrame(() => { wrap.style.height = "0px"; wrap.style.marginTop = "-8px"; }); }, 150);
+      setTimeout(() => a.f(), 360);
+    } else { set(0); if (a) setTimeout(() => a.f(), 200); }
+    dx = 0;
+  };
+  row.addEventListener("pointerup", end); row.addEventListener("pointercancel", end);
+  row.addEventListener("click", e => { if (row.__sw && Date.now() - row.__sw < 450) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  return wrap;
+}
+
+/* la bannière : glisser vers le haut (ou sur le côté) pour la ranger */
+(function bannerSwipe() {
+  const b = $("#banner"); if (!b) return;
+  let y0 = null, x0 = 0;
+  b.style.touchAction = "none";
+  b.addEventListener("pointerdown", e => { y0 = e.clientY; x0 = e.clientX; clearTimeout(bTimer); b.style.transition = "none"; });
+  b.addEventListener("pointermove", e => { if (y0 === null) return; const dy = Math.min(0, e.clientY - y0), dxx = e.clientX - x0; if (!b.__cap && (Math.abs(dy) > 6 || Math.abs(dxx) > 6)) { b.__cap = 1; try { b.setPointerCapture(e.pointerId); } catch (er) {} } b.style.transform = `translate(${Math.abs(dxx) > Math.abs(dy) ? dxx : 0}px,${Math.abs(dxx) > Math.abs(dy) ? 0 : dy}px)`; });
+  const end = e => {
+    if (y0 === null) return;
+    const dy = e.clientY - y0, dxx = e.clientX - x0; y0 = null; b.__cap = 0;
+    b.style.transition = ""; b.style.transform = "";
+    if (dy < -30 || Math.abs(dxx) > 70) { b.classList.add("off"); b.__sw = Date.now(); }
+    else if (Math.abs(dy) > 8 || Math.abs(dxx) > 8) { b.__sw = Date.now(); bTimer = setTimeout(() => b.classList.add("off"), 2500); }
+    else bTimer = setTimeout(() => b.classList.add("off"), 2500);
+  };
+  b.addEventListener("pointerup", end); b.addEventListener("pointercancel", end);
+  b.addEventListener("click", e => { if (b.__sw && Date.now() - b.__sw < 450) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+})();
+
+/* notifications : glisser à gauche pour effacer, à droite pour ouvrir */
+function lockNotifs() {
+  const out = [], conv = {};
+  allMsgs().filter(m => visible(m) && isUnread(m) && notifOK(m)).forEach(m => { const key = (m.app || "wa") + ":" + m.conv; (conv[key] = conv[key] || []).push(m); });
+  Object.values(conv).forEach(l => { l.sort(byK); const m = l[l.length - 1]; out.push({ key: (m.app || "wa") + ":" + m.conv + ":" + m.id, k: m.k, app: (m.app || "wa") === "ig" ? "instagram" : "whatsapp", title: (m.app || "wa") === "wa" && GR[m.conv] ? GR[m.conv].nom : convTitle(m.conv, m.app), text: ((m.app || "wa") === "wa" && GR[m.conv] ? nameOf(who(m.de)) + " : " : "") + (m.doc ? "📄 " : "") + m.texte, n: l.length, go: () => (m.app === "ig" ? openIgThread(m.conv) : openChat(m.conv)) }); });
+  if (LS.get("notif-mail", true)) allMails().filter(m => !m.lu && !m.del && visible(m)).forEach(m => out.push({ key: "mail:" + m.id, k: m.k, app: "mail", title: m.de, text: m.obj, n: 1, go: () => { goHome(); go(MailBox, m.bal); go(MailRead, m.id); } }));
+  const cl = LS.get("ncclear", {}), keys = new Set(out.map(x => x.key));
+  let changed = false; Object.keys(cl).forEach(k => { if (!keys.has(k)) { delete cl[k]; changed = true; } }); if (changed) LS.set("ncclear", cl);
+  return out.filter(x => !cl[x.key]).sort((a, b) => b.k - a.k);
+}
+function clearNotif(key) { const cl = LS.get("ncclear", {}); cl[key] = 1; LS.set("ncclear", cl); }
+function Lock(arg, top) {
+  const n = now(), d = parseD(n.date), focus = LS.get("focus", false), nc = top && top.nc;
+  const list = focus ? [] : lockNotifs();
+  const v = h("div", { class: "view lock noanim", onclick: e => { if (!e.target.closest(".notif,.bt,.swp")) { if (nc) back(); else goHome(); } } },
+    h("div", { class: "wall", style: `background-image:url(${IMG.wall})` }),
+    h("div", { class: "date" }, cap(JOURS[d.getUTCDay()]) + " " + d.getUTCDate() + " " + MOIS[d.getUTCMonth()]),
+    h("div", { class: "clock" }, n.heure),
+    h("div", { class: "wid" }, h("div", null, "☾ " + S.state.meteo), focus ? h("div", null, "🎾 Match") : h("div", null, "📍 " + S.state.lieu)));
+  const box = h("div", { class: "notifs" });
+  if (Player.on) add(box, h("button", { class: "notif", onclick: () => { goHome(); go(Spotify, "now"); } }, h("div", { class: "ai", style: "width:46px;height:46px;border-radius:8px;" + songArt(Player.i) }), h("div", { class: "grow" }, h("b", null, D.songs[Player.i][0]), h("div", { class: "tx mute" }, D.songs[Player.i][1])), svg("pause", "f")));
+  if (focus) add(box, h("div", { class: "notif", style: "justify-content:center" }, h("div", { class: "tx" }, "Concentration « Match » : notifications en sourdine")));
+  list.slice(0, 4).forEach(x => add(box, swipeable(h("button", { class: "notif", onclick: e => { e.stopPropagation(); goHome(); x.go(); } }, appIcon(x.app, 38), h("div", { class: "grow" }, h("div", { class: "row" }, h("b", { class: "grow ell" }, x.title), h("span", { class: "tiny mute" }, x.n > 1 ? x.n + " messages" : "")), h("div", { class: "tx" }, x.text))),
+    { cls: "swn", left: { l: "Effacer", bg: "rgba(120,120,128,.55)", f: () => { clearNotif(x.key); refresh(); } }, right: { l: "Ouvrir", bg: "rgba(10,132,255,.75)", stay: true, f: () => { goHome(); x.go(); } } })));
+  if (list.length > 4) add(box, h("div", { class: "tiny", style: "text-align:center;opacity:.7" }, (list.length - 4) + " autres notifications"));
+  if (list.length > 1) add(box, h("button", { class: "tiny", style: "align-self:center;opacity:.8;padding:4px 12px;border-radius:12px;background:rgba(30,30,32,.5)", onclick: e => { e.stopPropagation(); list.forEach(x => clearNotif(x.key)); refresh(); } }, "Tout effacer"));
+  add(v, box,
+    h("button", { class: "bt", style: "left:46px", "aria-label": "Lampe", onclick: toggleTorch, svg: '<svg viewBox="0 0 24 24"><path d="M8 2h8v4l-2 3v12h-4V9L8 6z"/></svg>' }),
+    h("button", { class: "bt", style: "right:46px", "aria-label": "Appareil photo", onclick: cameraView, svg: '<svg viewBox="0 0 24 24"><path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zm8 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg>' }),
+    h("div", { class: "hint" }, nc ? "Glisse vers le haut pour revenir" : "Glisse vers le haut pour ouvrir"));
+  return v;
+}
+
+/* mails : glisser à gauche = corbeille (ou supprimer), à droite = lu / non lu */
+function mailSetRead(id, lu) { docSet(MS, d => { d.lu = d.lu || {}; d.nl = d.nl || {}; if (lu) { d.lu[id] = 1; delete d.nl[id]; } else { delete d.lu[id]; d.nl[id] = 1; } }); }
+function MailBox(b, top) {
+  const titles = { all: "Toutes les boîtes", perso: "Réception", pro: "Réception", envoyes: "Envoyés", corbeille: "Corbeille", archives: "Archives" };
+  const l = allMails().filter(m => visible(m) && (b === "corbeille" ? m.del === 1 : !m.del) && (b === "archives" ? m.arc : b === "corbeille" ? true : !m.arc) && (b === "all" ? m.bal !== "envoyes" : b === "corbeille" || b === "archives" ? true : m.bal === b)).sort((x, y) => y.k - x.k);
+  top.update = () => { saveScroll(); render({ noanim: true }); };
+  const unreadN = l.filter(m => !m.lu).length;
+  const row = m => swipeable(h("button", { class: "mrow", onclick: () => go(MailRead, m.id) }, !m.lu ? h("span", { class: "dot" }) : null, h("div", { class: "row" }, h("div", { class: "de grow ell" }, m.bal === "envoyes" ? "À : " + (m.to || "") : m.de), h("span", { class: "small mute" }, shortWhen(m.date, m.heure) + " ›")), h("div", { class: "ob ell" }, m.obj), h("div", { class: "pv" }, m.txt)),
+    { left: { l: m.del ? "Supprimer" : "Corbeille", f: () => { docSet(MS, d => { d.del = d.del || {}; d.del[m.id] = m.del ? 2 : 1; }); toast(m.del ? "Supprimé définitivement" : "Déplacé vers la corbeille"); } },
+      right: m.bal === "envoyes" ? null : { l: m.lu ? "Non lu" : "Lu", stay: true, f: () => mailSetRead(m.id, !m.lu) } });
+  return h("div", { class: "view ml" }, h("div", { class: "top" }), navbar("", { color: "#0a84ff", backLabel: "Boîtes", right: b === "corbeille" && l.length ? h("button", { class: "acc", onclick: () => sheet("Vider la corbeille ? C'est définitif.", [{ l: "Tout supprimer", red: 1, f: () => docSet(MS, d => { d.del = d.del || {}; l.forEach(m => d.del[m.id] = 2); }) }]) }, "Vider") : null }),
+    h("div", { class: "scroll" }, h("div", { class: "big", style: "padding-bottom:0" }, titles[b]), b === "pro" || b === "perso" ? h("div", { class: "small mute", style: "padding:0 16px 8px" }, ACC[b]) : null,
+      h("button", { class: "search", style: "width:calc(100% - 32px)", onclick: () => toast("Recherche : bientôt") }, svg("search"), "Rechercher"),
+      l.length ? l.map(row) : h("div", { class: "mute", style: "padding:40px;text-align:center" }, "Aucun message")),
+    h("div", { class: "tb" }, h("button", { onclick: () => sheet("Filtrer", [{ l: "Non lus", f: () => toast(unreadN + " non lus") }, { l: "Tout marquer comme lu", f: () => docSet(MS, d => { d.lu = d.lu || {}; d.nl = {}; l.forEach(m => d.lu[m.id] = 1); }) }]) }, svg("list")), h("span", { class: "tiny", style: "color:#8e8e93" }, unreadN ? unreadN + " non lus" : "Mis à jour à " + now().heure), h("button", { onclick: () => go(MailCompose, {}) }, svg("compose"))));
+}
+
+/* WhatsApp : glisser à gauche = archiver, à droite = lu / non lu */
+const waArch = () => LS.get("arch", {});
+const waArchCount = () => Object.keys(waArch()).length;
+function waSetArch(id, on) { const a = waArch(); if (on) a[id] = 1; else delete a[id]; LS.set("arch", a); }
+function waSetRead(id, lu) { const l = convMsgs(id); if (!l.length) return; const k = l[l.length - 1].k; if (lu) LR[id] = Math.max(LR[id] || 0, k); else LR[id] = k - 1; LS.set("lus", LR); }
+function waConvs(withArch) {
+  const ids = new Set(allMsgs().filter(m => (m.app || "wa") === "wa" && visible(m)).map(m => m.conv));
+  ["g_balls", "g_famille", "g_council", "g_lena"].forEach(i => ids.add(i));
+  const a = waArch();
+  return [...ids].filter(id => withArch === "only" ? a[id] : withArch ? true : !a[id]).map(id => { const l = convMsgs(id); return { id, last: l[l.length - 1] }; }).sort((x, y) => (y.last ? y.last.k : 0) - (x.last ? x.last.k : 0));
+}
+function waRow(id, last, inArch) {
+  const n = unread(id);
+  const btn = h("button", { class: "li cl" + (n ? " un" : ""), onclick: () => openChat(id) }, avatar(id, 52),
+    h("div", { class: "grow" }, h("div", { class: "row", style: "gap:6px" }, h("div", { class: "nm grow ell" }, GR[id] ? GR[id].nom : nameOf(id)), h("div", { class: "tm" }, last ? shortWhen(last.date, last.heure) : "")),
+      h("div", { class: "row", style: "gap:6px;align-items:flex-start" }, h("div", { class: "pv grow" }, preview(last, id)), n ? h("span", { class: "badge" }, n) : null)));
+  return swipeable(btn, { cls: "swwa",
+    left: { l: inArch ? "Désarchiver" : "Archiver", bg: "#3b4a54", f: () => { waSetArch(id, !inArch); toast(inArch ? "Discussion désarchivée" : "Discussion archivée"); refresh(); } },
+    right: { l: n ? "Lu" : "Non lu", bg: "#21c063", stay: true, f: () => { waSetRead(id, !!n); refresh(); } } });
+}
+function WaArchived(arg, top) {
+  top.update = () => { saveScroll(); render({ noanim: true }); };
+  const rows = waConvs("only");
+  return h("div", { class: "view wa" }, h("div", { class: "top" }), navbar("Archivées", { color: "#21c063" }),
+    h("div", { class: "scroll" }, rows.length ? rows.map(r => waRow(r.id, r.last, true)) : h("div", { class: "pv", style: "padding:40px 30px;text-align:center" }, "Aucune discussion archivée. Glisse une discussion vers la gauche pour l'archiver.")));
+}
 
 Carnet.init();
 

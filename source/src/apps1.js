@@ -92,7 +92,7 @@ function WaMain(tab, top) {
       h("div", { class: "hd" }, h("div", { class: "t" }, "Discussions")),
       h("button", { class: "search", style: "width:calc(100% - 32px)", onclick: () => go(WaSearch) }, svg("search"), h("span", null, "Demander à Meta AI ou rechercher")),
       h("div", { class: "seg" }, chip("all", "Toutes"), chip("unread", "Non lues"), chip("fav", "Favoris"), chip("groups", "Groupes")),
-      h("button", { class: "li cl", style: "color:#8696a0", onclick: () => toast("Aucune discussion archivée") }, h("span", { style: "width:52px;display:grid;place-items:center" }, svg("folder")), h("div", { class: "grow nm", style: "font-weight:500;color:#e9edef" }, "Archivées")),
+      h("button", { class: "li cl", style: "color:#8696a0", onclick: () => go(WaArchived) }, h("span", { style: "width:52px;display:grid;place-items:center" }, svg("folder")), h("div", { class: "grow nm", style: "font-weight:500;color:#e9edef" }, "Archivées"), waArchCount() ? h("span", { class: "tiny", style: "color:#8696a0" }, String(waArchCount())) : null),
       rows.map(r => waRow(r.id, r.last)));
     top.update = () => { saveScroll(); render({ noanim: true }); };
   } else if (tab === "calls") {

@@ -58,13 +58,13 @@ function MailBox(b, top) {
 }
 function MailRead(id) {
   const m = allMails().find(x => x.id === id); if (!m) return MailHome(null, stack[stack.length - 1]);
-  if (!m.lu) setTimeout(() => docSet(MS, d => { d.lu = d.lu || {}; d.lu[id] = 1; }), 0);
+  if (!m.lu) setTimeout(() => docSet(MS, d => { d.lu = d.lu || {}; d.lu[id] = 1; if (d.nl) delete d.nl[id]; }), 0);
   const trash = () => { docSet(MS, d => { d.del = d.del || {}; d.del[id] = m.del ? 2 : 1; }); toast(m.del ? "Supprimé définitivement" : "Déplacé vers la corbeille"); back(); };
   const move = () => sheet("Déplacer vers…", [{ l: "Archives", f: () => { docSet(MS, d => { d.arc = d.arc || {}; d.arc[id] = 1; if (d.del) delete d.del[id]; }); toast("Archivé"); back(); } }, { l: "Réception", f: () => { docSet(MS, d => { if (d.arc) delete d.arc[id]; if (d.del) delete d.del[id]; }); toast("Remis dans la réception"); back(); } }]);
   return h("div", { class: "view ml" }, h("div", { class: "top" }), navbar("", { color: "#0a84ff", backLabel: "Retour" }),
     h("div", { class: "scroll" }, h("div", { class: "row", style: "padding:6px 16px" }, avatar(m.de, 42, m.de), h("div", { class: "grow" }, h("div", { style: "font-weight:600" }, m.de), h("div", { class: "small mute" }, "À : " + (m.bal === "envoyes" ? m.to : m.bal === "pro" ? ACC.pro : ACC.perso))), h("span", { class: "small mute" }, shortWhen(m.date, m.heure))),
       h("div", { style: "font-size:20px;font-weight:700;padding:10px 16px 0" }, m.obj), h("div", { class: "body" }, m.txt)),
-    h("div", { class: "tb" }, h("button", { onclick: trash, "aria-label": "Supprimer" }, svg("trash")), h("button", { onclick: move, "aria-label": "Déplacer" }, svg("folder")), h("button", { onclick: () => sheet(null, [{ l: "Répondre", f: () => go(MailCompose, { to: m.de, obj: "Re: " + m.obj, from: m.bal === "pro" ? "pro" : "perso" }) }, { l: "Transférer", f: () => go(MailCompose, { obj: "Fwd: " + m.obj, from: m.bal === "pro" ? "pro" : "perso" }) }, { l: "Marquer comme non lu", f: () => { docSet(MS, d => { d.lu = d.lu || {}; delete d.lu[id]; }); back(); } }]) }, svg("reply")), h("button", { onclick: () => go(MailCompose, {}) }, svg("compose"))));
+    h("div", { class: "tb" }, h("button", { onclick: trash, "aria-label": "Supprimer" }, svg("trash")), h("button", { onclick: move, "aria-label": "Déplacer" }, svg("folder")), h("button", { onclick: () => sheet(null, [{ l: "Répondre", f: () => go(MailCompose, { to: m.de, obj: "Re: " + m.obj, from: m.bal === "pro" ? "pro" : "perso" }) }, { l: "Transférer", f: () => go(MailCompose, { obj: "Fwd: " + m.obj, from: m.bal === "pro" ? "pro" : "perso" }) }, { l: "Marquer comme non lu", f: () => { docSet(MS, d => { d.lu = d.lu || {}; delete d.lu[id]; d.nl = d.nl || {}; d.nl[id] = 1; }); back(); } }]) }, svg("reply")), h("button", { onclick: () => go(MailCompose, {}) }, svg("compose"))));
 }
 /* ================= Photos : les tiennes seulement, import ================= */
 async function importMedia() {

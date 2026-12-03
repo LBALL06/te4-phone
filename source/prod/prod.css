@@ -10,5 +10,16 @@
 #login .lglink{color:#64aaff;font-size:15px;padding:6px}
 #login .lgmsg{min-height:18px;font-size:14px;color:#ff6961}
 #stDay{display:none;font-size:14px}
-@media (max-width:520px){#status .ic{display:none}#stDay{display:inline}#homebar{bottom:calc(8px + env(safe-area-inset-bottom))}}
+@media (max-width:520px){#status .ic{display:none}#stDay{display:inline}#homebar{display:none}}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;touch-action:manipulation}
+.ml .mrow{display:block}.ml .mrow .pv{line-height:1.35;max-height:2.7em}.wa .cl .pv{max-height:2.6em}.notif .tx{max-height:3.9em}
+.swp{position:relative;overflow:hidden;flex-shrink:0}
+.swp>.swbg{position:absolute;inset:0;display:flex;align-items:center;padding:0 24px;color:#fff;font-weight:600;font-size:15px;opacity:0;transition:opacity .12s}
+.swp>.swl{justify-content:flex-end}.swp>.swr{justify-content:flex-start}
+.swp.sl>.swl,.swp.sr>.swr{opacity:1}
+.swp>.swbg span{transition:transform .12s}.swp.arm>.swbg span{transform:scale(1.12)}
+.swp>:last-child{position:relative;z-index:1;will-change:transform}
+.ml .swp>.mrow{background:#000}.wa .swwa>.cl{background:#0b141a}
+.swn{border-radius:20px}.swn>.swbg{border-radius:20px}
+
 </style>
