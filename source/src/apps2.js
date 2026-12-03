@@ -361,7 +361,9 @@ function XMain(tab, top) {
       own.map(t => tweetEl(t, true)), feed.map(t => tweetEl(t)),
       h("div", { class: "mute small", style: "text-align:center;padding:24px" }, "Tu as tout vu pour l'heure de la partie."));
     v.append(sc);
-    if (sub === "pourvous") v.append(h("button", { class: "newp", onclick: () => { if (reserve > 0) { XS.shown = D.x.reserve.length; replace(XMain, "home", { sub }); } else toast("Rien de neuf pour l'instant."); } }, reserve > 0 ? "↑ " + reserve + " nouveaux posts" : "↻ Actualiser"));
+    const load = () => { if (reserve > 0) { XS.shown = D.x.reserve.length; replace(XMain, "home", { sub }); } else toast("Rien de neuf pour l'instant."); };
+    if (sub === "pourvous" && reserve > 0) { const pill = h("button", { class: "newp", onclick: load }, "↑ " + reserve + " nouveaux posts"); v.append(pill); requestAnimationFrame(() => { const xt = v.querySelector(".xtop"); if (xt) pill.style.top = (xt.offsetHeight + 10) + "px"; }); }
+    xPull(sc, load);
     v.append(h("button", { class: "fab", onclick: () => go(XCompose, {}), svg: '<svg viewBox="0 0 24 24">' + P.plus + "</svg>" }));
     top.update = () => { saveScroll(); render({ noanim: true }); };
   } else if (tab === "search") {
@@ -461,4 +463,13 @@ function XCompose(a, top) {
     h("div", { class: "row", style: "padding:8px 16px;justify-content:space-between;border-top:.5px solid #2f3336;color:#1d9bf0" }, h("button", { class: "small", onclick: () => sheet("Qui peut répondre ?", [{ l: "Tout le monde" }, { l: "Comptes que vous suivez" }, { l: "Seulement les comptes mentionnés" }]) }, "🌐 Tout le monde peut répondre"), cnt),
     h("div", { class: "row", style: "padding:8px 16px;gap:22px;color:#1d9bf0" }, h("button", { onclick: () => photoPicker("Ajouter", p => { a.media = p; prevM.replaceChildren(p.vid ? h("video", { src: p.src, controls: true, playsinline: true, style: "width:100%;border-radius:16px" }) : h("img", { src: p.src, style: "width:100%;border-radius:16px" })); }) }, svg("photo")), h("button", { onclick: () => toast("GIF : pas dans la démo") }, "GIF"), h("button", { onclick: () => toast("Sondage : pas dans la démo") }, svg("list")), h("button", { onclick: () => toast("Lieu : Paris") }, svg("loc"))),
     h("div", { class: "tiny mute", style: "padding:10px 16px" }, "Tu postes en tant que @BAST0S135. Personne ne sait que c'est toi."));
+}
+
+function xPull(sc, load) {
+  const ind = h("div", { class: "xpull" }, h("span", null, "↻"));
+  sc.prepend(ind);
+  let y0 = null, d = 0;
+  sc.addEventListener("touchstart", e => { y0 = sc.scrollTop <= 0 ? e.touches[0].clientY : null; d = 0; }, { passive: true });
+  sc.addEventListener("touchmove", e => { if (y0 === null) return; d = Math.max(0, e.touches[0].clientY - y0); ind.style.height = Math.min(60, d / 2.2) + "px"; ind.style.opacity = Math.min(1, d / 120); ind.classList.toggle("go", d > 120); }, { passive: true });
+  sc.addEventListener("touchend", () => { if (y0 === null) return; const ok = d > 120; y0 = null; if (ok) { ind.classList.add("spin"); setTimeout(() => { ind.classList.remove("spin", "go"); ind.style.height = "0px"; ind.style.opacity = 0; load(); }, 650); } else { ind.style.height = "0px"; ind.style.opacity = 0; } }, { passive: true });
 }

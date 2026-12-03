@@ -84,7 +84,7 @@
 .ig .field input,.ig .field textarea{width:100%;background:none;border:0;outline:0;font-size:16px;padding:3px 0;resize:none}
 /* X */
 .xx{background:#000;color:#e7e9ea}
-.xx .xtop{padding-top:52px;border-bottom:.5px solid #2f3336;background:rgba(0,0,0,.85);backdrop-filter:blur(12px)}
+.xx .xtop{position:sticky;top:0;z-index:5;padding-top:52px;border-bottom:.5px solid #2f3336;background:rgba(0,0,0,.85);backdrop-filter:blur(12px)}
 .xx .xtabs{display:flex}
 .xx .xtabs button{flex:1;padding:13px 0 10px;text-align:center;color:#71767b;font-weight:600;font-size:15px}
 .xx .xtabs button.on{color:#e7e9ea}
@@ -109,7 +109,7 @@
 .xx .drawer .shade{flex:1;background:rgba(91,112,131,.4)}
 @keyframes din{from{transform:translateX(-100%)}to{transform:none}}
 .xx .drawer .it{display:flex;gap:18px;align-items:center;font-size:21px;font-weight:700;padding:13px 0}
-.xx .newp{position:absolute;top:150px;left:50%;transform:translateX(-50%);background:#1d9bf0;color:#fff;font-weight:600;font-size:14px;padding:7px 14px;border-radius:18px;z-index:6;box-shadow:0 2px 10px rgba(0,0,0,.5)}
+.xx .newp{position:absolute;top:158px;left:50%;transform:translateX(-50%);background:#1d9bf0;color:#fff;font-weight:600;font-size:14px;padding:7px 14px;border-radius:18px;z-index:6;box-shadow:0 2px 10px rgba(0,0,0,.5)}
 .xx .trend{padding:12px 16px;border-bottom:.5px solid #2f3336}
 /* Mail */
 .ml{background:#000;color:#fff}
@@ -186,4 +186,5 @@
 .tel .key{width:78px;height:78px;border-radius:50%;background:#333;display:grid;place-items:center;font-size:34px;line-height:1}
 .tel .key small{display:block;font-size:10px;letter-spacing:2px;font-weight:600;margin-top:-4px;text-align:center}
 .callv{position:absolute;inset:0;z-index:40;background:linear-gradient(#2b3a4a,#0c1118);display:flex;flex-direction:column;align-items:center;padding-top:110px;color:#fff}
+.xpull{height:0;opacity:0;overflow:hidden;display:grid;place-items:center;color:#1d9bf0;font-size:22px;transition:height .2s,opacity .2s}.xpull.go{color:#fff}.xpull.spin{height:48px!important;opacity:1!important}.xpull span{display:inline-block}.xpull.spin span{animation:rot .7s linear infinite}
 </style>
