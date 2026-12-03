@@ -47,6 +47,16 @@ function DemoInfo() {
     h("div", { class: "list np", style: "margin-top:16px" },
       h("button", { class: "li", style: "width:100%;color:#0a84ff", onclick: () => Carnet.reload().then(() => toast("Carnet rechargé")).catch(() => toast("Carnet injoignable")) }, "Recharger le carnet"),
       h("button", { class: "li", style: "width:100%;color:#ff453a", onclick: () => sheet("Te déconnecter du carnet ? Il faudra remettre ton e-mail et ton mot de passe.", [{ l: "Se déconnecter", red: 1, f: () => Carnet.signOut() }]) }, "Se déconnecter")),
+    h("div", { class: "sec" }, "Tes adresses mail"),
+    (() => {
+      const inp = (k, ph) => h("input", { type: "email", value: ACC[k], placeholder: ph, autocapitalize: "off", spellcheck: "false", style: "background:none;border:0;outline:0;color:#fff;font:inherit;font-size:16px;text-align:right;width:62%" });
+      const pe = inp("perso", "perso"), pr = inp("pro", "pro");
+      return h("div", { class: "list np" },
+        h("div", { class: "li" }, h("div", { class: "grow" }, "Perso"), pe),
+        h("div", { class: "li" }, h("div", { class: "grow" }, "Pro (avec Sofia)"), pr),
+        h("button", { class: "li", style: "width:100%;color:#0a84ff", onclick: () => { if (!S.db) return toast("Connecte d'abord le carnet"); S.db.doc("save/comptes").set({ perso: pe.value.trim() || ACC_DEF.perso, pro: pr.value.trim() || ACC_DEF.pro }).then(() => toast("Adresses enregistrées")).catch(() => toast("Pas enregistré, réessaie")); } }, "Enregistrer"));
+    })(),
+    h("div", { class: "tiny mute", style: "padding:6px 16px 0;line-height:1.4" }, "Elles restent dans ton carnet (seul ton compte le lit), pas dans la page publique."),
     h("div", { class: "sec" }, "Comment ça marche"),
     h("div", { class: "list np" }, ["Ce que tu fais ici (messages, posts, tweets, mails, évènements) va dans ton carnet.", "Le narrateur le lit quand tu lui écris ; ses réponses arrivent ici en direct.", "L'heure en haut est celle de la partie."].map(x => h("div", { class: "li small", style: "line-height:1.4" }, x))),
     h("div", { style: "height:40px" })));
@@ -246,5 +256,83 @@ function WaArchived(arg, top) {
   return h("div", { class: "view wa" }, h("div", { class: "top" }), navbar("Archivées", { color: "#21c063" }),
     h("div", { class: "scroll" }, rows.length ? rows.map(r => waRow(r.id, r.last, true)) : h("div", { class: "pv", style: "padding:40px 30px;text-align:center" }, "Aucune discussion archivée. Glisse une discussion vers la gauche pour l'archiver.")));
 }
+
+/* les adresses mail viennent du carnet */
+const ACC_DEF = { perso: ACC.perso, pro: ACC.pro };
+Carnet.dbP.then(db => db.doc("save/comptes").onSnapshot(sn => { const d = (sn && sn.exists && sn.data()) || {}; ACC.perso = d.perso || ACC_DEF.perso; ACC.pro = d.pro || ACC_DEF.pro; refresh(); }));
+
+/* ---------- les animations d'iOS entre les écrans ---------- */
+function navRect(el) {
+  if (!el || !el.getBoundingClientRect) return null;
+  const app = el.closest(".app"), src = app ? (app.querySelector(".ai,.icon,svg,img") || app.firstElementChild || app) : (el.closest(".widget,.notif,.li,.mrow,button") || el);
+  const r = src.getBoundingClientRect();
+  return r.width && r.height ? r : null;
+}
+function homeIconRect(node, id) {
+  if (!id || !APPS[id]) return null;
+  const t = [...node.querySelectorAll(".app")].find(b => (b.textContent || "").trim().endsWith(APPS[id].nom));
+  return t ? navRect(t) : null;
+}
+function navType(prevView, top, oldNode) {
+  const v = top.view, depth = stack.length, root = stack[1] ? stack[1].view : null;
+  const isH = x => x === Home, isL = x => x === Lock;
+  if (!prevView || !oldNode) return null;
+  if (isL(v) && top.nc && !NAV.nc) return "ncdown";
+  if (NAV.nc && !(isL(v) && top.nc)) return "ncup";
+  if (isL(prevView) && isH(v)) return "unlock";
+  if ((isH(prevView) || isL(prevView)) && !isH(v) && !isL(v)) return "open";
+  if (!isH(prevView) && !isL(prevView) && isH(v)) return "close";
+  if (isH(v) || isL(v)) return null;
+  if (root !== NAV.root) return "open";
+  if (depth > NAV.depth) return MODALS.has(v.name) ? "up" : "push";
+  if (depth < NAV.depth) return NAV.modal ? "down" : "pop";
+  return null;
+}
+function runNav(t, old, node) {
+  const sr = scr.getBoundingClientRect(), W = sr.width, H = sr.height;
+  const E = "cubic-bezier(.22,.9,.28,1)";
+  const A = (el, kf, d) => el.animate(kf, { duration: d, easing: E, fill: "both" });
+  const morph = r => { if (!r) r = { left: sr.left + W * 0.4, top: sr.top + H * 0.4, width: W * 0.2, height: H * 0.2 }; return `translate(${r.left - sr.left}px,${r.top - sr.top}px) scale(${r.width / W},${r.height / H})`; };
+  let a = [];
+  [old, node].forEach(e => { e.style.overflow = "hidden"; });
+  switch (t) {
+    case "push": node.style.zIndex = 2; a = [A(node, [{ transform: "translateX(100%)", boxShadow: "-10px 0 30px rgba(0,0,0,.35)" }, { transform: "none", boxShadow: "-10px 0 30px rgba(0,0,0,0)" }], 380), A(old, [{ transform: "none", opacity: 1 }, { transform: "translateX(-28%)", opacity: .7 }], 380)]; break;
+    case "pop": old.style.zIndex = 2; a = [A(old, [{ transform: "none" }, { transform: "translateX(100%)" }], 330), A(node, [{ transform: "translateX(-28%)", opacity: .7 }, { transform: "none", opacity: 1 }], 330)]; break;
+    case "up": node.style.zIndex = 2; a = [A(node, [{ transform: "translateY(100%)" }, { transform: "none" }], 420), A(old, [{ opacity: 1 }, { opacity: .55 }], 420)]; break;
+    case "down": old.style.zIndex = 2; a = [A(old, [{ transform: "none" }, { transform: "translateY(100%)" }], 360), A(node, [{ opacity: .55 }, { opacity: 1 }], 360)]; break;
+    case "open": { const r = navRect(NAV.tap); node.style.zIndex = 2; node.style.transformOrigin = "0 0"; a = [A(node, [{ transform: morph(r), borderRadius: "70px", opacity: .35 }, { transform: "none", borderRadius: "0px", opacity: 1 }], 460), A(old, [{ transform: "none", opacity: 1 }, { transform: "scale(1.08)", opacity: 0 }], 460)]; break; }
+    case "close": { const r = homeIconRect(node, NAV.app); old.style.zIndex = 2; old.style.transformOrigin = "0 0"; a = [A(old, [{ transform: "none", borderRadius: "0px", opacity: 1 }, { transform: morph(r), borderRadius: "70px", opacity: 0 }], 420), A(node, [{ transform: "scale(1.08)", opacity: .2 }, { transform: "none", opacity: 1 }], 440)]; break; }
+    case "unlock": old.style.zIndex = 2; a = [A(old, [{ transform: "none", opacity: 1 }, { transform: "translateY(-100%)", opacity: .7 }], 430), A(node, [{ transform: "scale(1.16)", opacity: 0 }, { transform: "none", opacity: 1 }], 480)]; break;
+    case "ncdown": node.style.zIndex = 2; a = [A(node, [{ transform: "translateY(-100%)" }, { transform: "none" }], 380)]; break;
+    case "ncup": old.style.zIndex = 2; a = [A(old, [{ transform: "none" }, { transform: "translateY(-100%)" }], 340)]; break;
+  }
+  NAV.anims = a;
+  Promise.all(a.map(x => x.finished)).catch(() => {}).then(() => {
+    if (old.parentNode) old.remove();
+    [node].forEach(e => { e.style.zIndex = ""; e.style.transformOrigin = ""; e.style.overflow = ""; });
+    a.forEach(x => { try { x.cancel(); } catch (e) {} });
+    if (NAV.anims === a) NAV.anims = [];
+  });
+}
+function render(opts) {
+  const top = stack[stack.length - 1];
+  NAV.anims.forEach(x => { try { x.finish(); } catch (e) {} });
+  while (scr.children.length > 1) scr.firstElementChild.remove();
+  const old = scr.firstElementChild;
+  const node = top.view(top.arg, top);
+  node.classList.add("noanim");
+  const t = opts && opts.noanim ? null : navType(NAV.shown, top, old);
+  if (t === "open" && stack[1]) { const nm = stack[1].view.name, id = Object.keys(APP_ROOT_N).find(k => APP_ROOT_N[k] === nm); NAV.app = id || null; }
+  if (t && !REDUCE && old) { old.style.pointerEvents = "none"; scr.append(node); runNav(t, old, node); }
+  else scr.replaceChildren(node);
+  NAV.shown = top.view; NAV.depth = stack.length; NAV.root = stack[1] ? stack[1].view : null; NAV.nc = top.view === Lock && !!top.nc; NAV.modal = MODALS.has(top.view.name);
+  setChrome(top.light);
+  $("#stTime").textContent = now().heure;
+  if (top.scroll != null) { const sc = node.querySelector(".scroll"); if (sc) sc.scrollTop = top.scroll; }
+  if (top.after) { const f = top.after; top.after = null; f(); }
+  node.querySelectorAll(".seg").forEach(sg => { const on = sg.querySelector(".on"); if (on) sg.scrollLeft = Math.max(0, on.offsetLeft - (sg.clientWidth - on.clientWidth) / 2); });
+}
+function saveScroll() { const top = stack[stack.length - 1]; if (!top) return; const v = scr.lastElementChild, sc = v && v.querySelector(".scroll"); top.scroll = sc ? sc.scrollTop : null; }
+function back() { clearOv(); if (stack.length > 1) { stack.pop(); render(); } else goHome(); }
 
 Carnet.init();

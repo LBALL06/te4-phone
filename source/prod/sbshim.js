@@ -108,3 +108,10 @@ const Carnet = (() => {
   return { init, signIn, signOut, reload, dbP, assets, email: () => (user && user.email) || "", isReady: () => ready };
 })();
 window.claude = { use: n => n === "db" ? Carnet.dbP : n === "assets" ? Carnet.dbP.then(() => Carnet.assets) : Promise.resolve(null) };
+
+/* l'état des animations entre les écrans (déclaré ici, avant le premier affichage) */
+var NAV = { shown: null, depth: 0, root: null, nc: false, modal: false, anims: [], tap: null, app: null };
+var MODALS = new Set(["MailCompose", "XCompose", "IgNew", "EvNew", "IgEdit", "NoteEdit"]);
+var REDUCE = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+var APP_ROOT_N = { whatsapp: "WaMain", instagram: "IgMain", x: "XMain", mail: "MailHome", calendrier: "CalMain", maps: "Maps", spotify: "Spotify", photos: "Photos", notes: "NotesList", reglages: "Settings", atp: "AtpMain", telephone: "Tel" };
+document.getElementById("phone").addEventListener("pointerdown", e => { NAV.tap = e.target; }, true);
