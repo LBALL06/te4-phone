@@ -120,6 +120,21 @@ create table if not exists public.base_telephone (
   maj  timestamptz not null default now()
 );
 
+-- « À la une » d'ATP·WTA Live : les articles, montrés quand l'heure de la partie arrive (étape 2a)
+create table if not exists public.base_actu (
+  id      text primary key,
+  quand   text not null,                     -- heure de la partie : « 2027-06-01 22:30 »
+  type    text not null default 'info',      -- resultat, classement, avant, record, portrait, souvenir, citation, jeunes, info
+  circuit text,
+  titre   text not null,
+  chapo   text,
+  texte   text not null default '',
+  tags    text[] not null default '{}',
+  source  text,
+  maj     timestamptz not null default now()
+);
+create index if not exists base_actu_quand on public.base_actu (quand);
+
 create table if not exists public.base_imports (
   id      bigserial primary key,
   quand   timestamptz not null default now(),
@@ -132,7 +147,7 @@ do $$
 declare t text;
 begin
   foreach t in array array['base_joueurs','base_classements','base_tournois','base_matchs','base_fiches',
-                           'base_archives','base_calendrier','base_comptes','base_imports','base_telephone'] loop
+                           'base_archives','base_calendrier','base_comptes','base_imports','base_telephone','base_actu'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon', t);
     execute format('grant select, insert, update, delete on public.%I to authenticated', t);
