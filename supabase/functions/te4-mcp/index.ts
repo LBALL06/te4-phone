@@ -47,9 +47,10 @@ const ECRIRE_PROPS = {
           "enum": [
             "msgs",
             "mails",
-            "events"
+            "events",
+            "monde"
           ],
-          "description": "msgs = message WhatsApp ou Instagram ; mails = mail ; events = évènement du calendrier."
+          "description": "msgs = message WhatsApp ou Instagram ; mails = mail ; events = évènement du calendrier ; monde = un post X ou Instagram de quelqu'un d'autre, une réponse à Lucas, ou une tendance X."
         },
         "conv": {
           "type": "string",
@@ -69,7 +70,7 @@ const ECRIRE_PROPS = {
         },
         "texte": {
           "type": "string",
-          "description": "msgs : le message tel que la personne l'écrit (sa langue, son ton, ses emojis)."
+          "description": "msgs : le message tel que la personne l'écrit (sa langue, son ton, ses emojis). monde : le post, la réponse ou la tendance, tels que le compte les écrit."
         },
         "bal": {
           "type": "string",
@@ -103,13 +104,42 @@ const ECRIRE_PROPS = {
           "type": "string",
           "description": "events : l'heure de fin, HH:MM (facultatif)."
         },
+        "plateforme": {
+          "type": "string",
+          "enum": [
+            "x",
+            "ig",
+            "tendance"
+          ],
+          "description": "monde : x = un post X, ig = un post ou un commentaire Instagram, tendance = une tendance X (texte = le sujet)."
+        },
+        "compte": {
+          "type": "string",
+          "description": "monde : le pseudo du compte, sans @ (« atptour », « lequipe », un fan…), jamais Lucas."
+        },
+        "nom": {
+          "type": "string",
+          "description": "monde : le nom affiché du compte (« ATP Tour », « L'Équipe »)."
+        },
+        "verifie": {
+          "type": "boolean",
+          "description": "monde : compte certifié (officiels, médias, joueurs)."
+        },
+        "sujet": {
+          "type": "string",
+          "description": "monde : tennis, foot, nba, f1, rugby, hockey, actu, culture…"
+        },
+        "reponse_a": {
+          "type": "string",
+          "description": "monde : pour répondre à Lucas, « me|<id> » (son tweet, sa réponse ou son post Insta, l'id vient de lireCarnet) ou « c|<id> » (son commentaire Insta). Sans reponse_a, c'est un post dans le fil."
+        },
         "date": {
           "type": "string",
-          "description": "msgs et mails : la date d'arrivée, AAAA-MM-JJ, jamais après heure_partie."
+          "description": "msgs, mails et monde : la date d'arrivée, AAAA-MM-JJ, jamais après heure_partie."
         },
         "heure": {
           "type": "string",
-          "description": "msgs et mails : l'heure d'arrivée, HH:MM, jamais après heure_partie."
+          "description": "msgs, mails et monde : l'heure d'arrivée, HH:MM, jamais après heure_partie."
         }
       }
     }
@@ -127,7 +157,7 @@ const TOOLS = [
   {
     name: "ecrireCarnet",
     title: "Écrire sur le téléphone de Lucas",
-    description: "Envoie sur le téléphone de Lucas ce qu'il reçoit (messages WhatsApp ou Instagram, mails, évènements) au lieu de l'écrire en entier dans le récit, et avance l'heure de la partie. À appeler à la fin de chaque réponse, au moins avec heure_partie.",
+    description: "Envoie sur le téléphone de Lucas ce qu'il reçoit (messages WhatsApp ou Instagram, mails, évènements, posts et réponses des autres sur X et Instagram) au lieu de l'écrire en entier dans le récit, et avance l'heure de la partie. À appeler à la fin de chaque réponse, au moins avec heure_partie.",
     inputSchema: { type: "object", properties: ECRIRE_PROPS, additionalProperties: false },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
   }

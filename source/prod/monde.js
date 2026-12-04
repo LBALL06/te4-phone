@@ -47,17 +47,46 @@ async function mondeCharge() {
   } catch (e) { console.error("monde", e); }
 }
 
+/* ce que le narrateur écrit pendant le jeu : collection « monde » du carnet (ecrireCarnet, type « monde »).
+   Un post : { plateforme: "x" | "ig" | "tendance", compte, nom, verifie, texte, date, heure, sujet, stats, image, media }.
+   Une réponse : la même chose avec reponse_a = la clé de ce à quoi on répond :
+   « me|<id> » (ton tweet, ta réponse ou ton post Insta), « c|<id> » (ton commentaire Insta), ou la clé d'un post des autres. */
+S.dbMonde = [];
+const mQuand = m => (m.date || "") + " " + (m.heure || "00:00");
+const mVis = m => kD(mQuand(m)) <= kD(nowD());
+function mondeReplies(key) {
+  return S.dbMonde.filter(m => m.reponse_a === key && mVis(m)).sort((a, b) => kD(mQuand(a)) - kD(mQuand(b)))
+    .map(m => Object.assign(toX({ compte: m.compte, nom: m.nom, verifie: m.verifie, quand: mQuand(m), texte: m.texte, stats: m.stats || {}, reponses: [] }), { compte: m.compte, texte: m.texte, date: m.date, heure: m.heure }));
+}
+function mondeNotifs() {
+  return S.dbMonde.filter(m => m.reponse_a && m.reponse_a.startsWith("me|") && (m.plateforme || "x") === "x" && mVis(m)).sort((a, b) => kD(mQuand(b)) - kD(mQuand(a)))
+    .map(m => {
+      const t = S.dbTweets.find(x => x.id === m.reponse_a.slice(3));
+      const base = { h: m.compte, txt: m.texte, d: mQuand(m) };
+      if (!t || !t.replyTo) return Object.assign(base, { own: m.reponse_a.slice(3) });
+      return t.replyTo.startsWith("me|") ? Object.assign(base, { own: t.replyTo.slice(3) }) : Object.assign(base, { k: t.replyTo });
+    });
+}
+/* les commentaires des autres sur tes posts Insta */
+(function () {
+  const mp0 = myPosts;
+  myPosts = function () { return mp0().map(p => Object.assign(p, { comments: mondeReplies(p.key).map(r => [r.compte, r.texte, 0]) })); };
+})();
+
 /* avant chaque affichage : on pose dans les fils ce que l'horloge de la partie permet de voir */
 function mondeSync() {
   if (!MONDE.base) MONDE.base = { feed: D.x.feed.slice(), reserve: D.x.reserve.slice(), news: D.x.news.slice(), ig: D.ig.feed.slice(), trends: D.x.trends.slice() };
   const B = MONDE.base, k = kD(nowD()), k3 = kD(addDays(now().date, -JOURS_FIL) + " " + now().heure);
+  const nar = S.dbMonde.filter(m => !m.reponse_a).map(m => ({ id: "nar-" + m.id, plateforme: m.plateforme || "x", quand: mQuand(m), compte: m.compte, nom: m.nom, verifie: m.verifie, sujet: m.sujet, texte: m.texte, stats: m.stats || {}, reponses: m.reponses || [], image: m.image, media: m.media }));
+  const narX = nar.filter(p => p.plateforme === "x").map(toX), narIg = nar.filter(p => p.plateforme === "ig").map(toIg);
   const vis = t => kD(t.d || demoD(t)) <= k;
-  const xs = MONDE.x.filter(vis).concat(B.feed.filter(vis), B.reserve.filter(vis));
+  const xs = MONDE.x.concat(narX).filter(vis).concat(B.feed.filter(vis), B.reserve.filter(vis));
   xs.sort((a, b) => kD(b.d || demoD(b)) - kD(a.d || demoD(a)));
+  xs.forEach(t => { const rp = S.dbMonde.filter(m => m.reponse_a === xkey(t) && mVis(m)); if (rp.length) t.reps = (t.reps0 || (t.reps0 = t.reps || [])).concat(rp.map(m => [m.compte, m.texte, 1])); });
   D.x.feed = xs.filter(t => kD(t.d || demoD(t)) >= k3);
   D.x.reserve = [];
   MONDE.vieux = xs.filter(t => kD(t.d || demoD(t)) < k3);
-  const igs = MONDE.ig.filter(p => kD(p.d) <= k).concat(B.ig.filter(p => kD(p.d) <= k));
+  const igs = MONDE.ig.concat(narIg).filter(p => kD(p.d) <= k).concat(B.ig.filter(p => kD(p.d) <= k));
   igs.sort((a, b) => kD(b.d) - kD(a.d));
   igs.forEach(p => { if (p.d) p.t = agoTxt(p.d); });
   D.ig.feed = igs;
@@ -74,6 +103,7 @@ function xAll() { return D.x.feed.concat(MONDE.vieux || [], D.x.news); }
   const r0 = render;
   render = function (opts) { try { mondeSync(); } catch (e) { console.error(e); } return r0(opts); };
   const start = () => { if (typeof Carnet !== "undefined" && Carnet.isReady()) mondeCharge(); else setTimeout(start, 800); };
+  Carnet.dbP.then(db => db.collection("monde").onSnapshot(q => { S.dbMonde = q.docs.map(d => Object.assign({}, d.data(), { id: d.id })); refresh(); }, () => {}));
   start();
   setInterval(() => { if (document.visibilityState === "visible") mondeCharge(); }, 5 * 60 * 1000);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - MONDE.at > 60000) mondeCharge(); });
