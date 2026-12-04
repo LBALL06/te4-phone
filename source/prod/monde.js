@@ -119,9 +119,12 @@ function mondeSync() {
   const ai = abonnesN("ig", B.igAb), ax = abonnesN("x", B.xAb);
   D.ig.me.abonnes = ai == null ? B.igAb : fmtAb(ai);
   D.x.me.abonnes = ax == null ? B.xAb : fmtAb(ax);
-  /* les tendances : celles des dernières 24 heures de la partie (base et narrateur), sinon celles de la démo */
+  /* les tendances : celles des dernières 24 heures de la partie (48 h s'il y en a moins de 6 ; base et narrateur), sinon celles de la démo */
   const k1 = kD(addDays(now().date, -1) + " " + now().heure);
-  const tr = MONDE.tend.concat(nar.filter(p => p.plateforme === "tendance")).filter(p => kD(p.quand) <= k && kD(p.quand) >= k1).sort((a, b) => ((b.stats && b.stats.posts) || 0) - ((a.stats && a.stats.posts) || 0));
+  const trAll = MONDE.tend.concat(nar.filter(p => p.plateforme === "tendance")), k2 = kD(addDays(now().date, -2) + " " + now().heure);
+  let trW = trAll.filter(p => kD(p.quand) <= k && kD(p.quand) >= k1);
+  if (trW.length < 6) trW = trAll.filter(p => kD(p.quand) <= k && kD(p.quand) >= k2); /* trop peu sur 24 h : on prend 48 h */
+  const tr = trW.sort((a, b) => ((b.stats && b.stats.posts) || 0) - ((a.stats && a.stats.posts) || 0));
   D.x.trends = tr.length ? tr.map(p => [p.texte, (p.sujet || "Sport") + " · Tendance", (p.stats && p.stats.posts_txt) || fmtN((p.stats && p.stats.posts) || 0)]) : B.trends;
   if (MONDE.ok && MONDE.win && (now().date < addDays(MONDE.win[0], 7) || now().date > addDays(MONDE.win[1], -2)) && Date.now() - MONDE.at > 20000) mondeCharge();
 }
