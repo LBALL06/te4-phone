@@ -32,7 +32,7 @@ const nfr = n => n == null ? "—" : Number(n).toLocaleString("fr-FR");
 /* ---------- l'accueil ---------- */
 function Donnees() {
   const r = bget("resume", () => q(sbq().rpc("base_resume")));
-  const imp = bget("imports", () => q(sbq().from("base_imports").select("quand,fichier,resume").order("quand", { ascending: false }).limit(8)));
+  const imp = bget("imports", () => q(sbq().from("base_imports").select("id,quand,fichier,resume").order("quand", { ascending: false }).limit(20)));
   const inp = h("input", { type: "file", accept: ".json,.gz,application/json,application/gzip", style: "display:none", onchange: e => { const f = e.target.files[0]; if (f) bread(f); e.target.value = ""; } });
   const cnt = k => r && !r.erreur ? nfr(r[k]) : "…";
   return bview("Données", "Réglages",
@@ -47,7 +47,7 @@ function Donnees() {
       h("button", { class: "li", style: "width:100%;color:#0a84ff", onclick: () => inp.click() }, "Importer un fichier"), inp),
     h("div", { class: "sec" }, "Derniers imports"),
     h("div", { class: "list np" }, !imp ? bwait() : imp.erreur ? berr(imp) : imp.length ? imp.map(x => bli(x.fichier || "fichier", new Date(x.quand).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" }),
-      null, (x.resume && x.resume.lignes != null) ? nfr(x.resume.lignes) + " lignes" : "")) : h("div", { class: "li small mute" }, "Aucun pour l'instant")),
+      () => go(DImportInfo, x), (x.resume && x.resume.lignes != null) ? nfr(x.resume.lignes) + " lignes" : "")) : h("div", { class: "li small mute" }, "Aucun pour l'instant")),
     h("div", { class: "list np", style: "margin-top:16px" }, h("button", { class: "li", style: "width:100%;color:#0a84ff", onclick: () => { BX.cache = {}; refresh(); } }, "Actualiser")));
 }
 
@@ -124,8 +124,51 @@ function DImport() {
     h("div", { class: "tiny mute", style: "padding:0 20px;line-height:1.4" }, "Garde la page ouverte pendant l'import : quelques secondes à une minute selon la taille."));
 }
 
+/* ---------- un import passé : le retirer de la liste, ou vider les tiroirs qu'il a remplis ---------- */
+function DImportInfo(x, top) {
+  const tabs = ((x.resume && x.resume.tables) || []).filter(t => BTAB[t.table]);
+  const quand = new Date(x.quand).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short" });
+  const msg = h("div", { class: "tiny mute", style: "padding:8px 20px;min-height:18px;line-height:1.4" }, "");
+  const lock = on => { BX.busy = on; [b1, b2].forEach(b => { b.disabled = on; b.style.opacity = on ? .5 : 1; }); };
+  const fail = e => { console.error(e); lock(false); msg.style.color = "#ff453a"; msg.textContent = "Arrêté : " + (e.message || e) + " (tu peux relancer)"; };
+  const retirer = async () => {
+    if (BX.busy) return; lock(true);
+    try { const { error } = await sbq().from("base_imports").delete().eq("id", x.id); if (error) throw error; lock(false); BX.cache = {}; toast("Retiré de la liste"); back(); }
+    catch (e) { fail(e); }
+  };
+  const vider = async () => {
+    if (BX.busy) return;
+    if (!top.confirm) { replace(DImportInfo, x, { confirm: true }); return; }
+    lock(true);
+    try {
+      for (const t of tabs) {
+        msg.textContent = "Je vide : " + BTAB[t.table].l + "…";
+        const { error } = await sbq().from(t.table).delete().not(BTAB[t.table].del || "id", "is", null);
+        if (error) throw error;
+      }
+      const { error } = await sbq().from("base_imports").delete().eq("id", x.id); if (error) throw error;
+      lock(false); BX.cache = {}; toast("Tiroirs vidés"); back();
+    } catch (e) { fail(e); }
+  };
+  const b1 = h("button", { class: "li", style: "width:100%;color:#0a84ff", onclick: retirer }, "Retirer de la liste");
+  const b2 = h("button", { class: "li", style: "width:100%;color:#ff453a;font-weight:" + (top.confirm ? "700" : "400"), onclick: vider },
+    top.confirm ? "Oui, vider " + (tabs.length > 1 ? "ces " + tabs.length + " tiroirs" : "ce tiroir") : "Vider les tiroirs de cet import");
+  return bview("Import", "Données",
+    h("div", { style: "padding:14px 20px 4px" }, h("div", { style: "font-size:20px;font-weight:600" }, (x.resume && x.resume.nom) || x.fichier || "Import"), h("div", { class: "tiny mute" }, (x.fichier || "") + " · " + quand)),
+    h("div", { class: "sec" }, "Ce qu'il a fait"),
+    h("div", { class: "list np" }, tabs.length ? tabs.map(t => bli(BTAB[t.table].l, t.mode === "remplace" ? "a remplacé tout le tiroir" : "a ajouté ou mis à jour", null, nfr(t.lignes) + " lignes")) : h("div", { class: "li small mute" }, "Pas de détail pour cet import")),
+    h("div", { class: "tiny mute", style: "padding:10px 20px 0;line-height:1.4" }, "Un import ne s'annule pas tout seul : il a rempli ou remplacé des tiroirs. Pour revenir à une autre version, réimporte le bon fichier."),
+    h("div", { class: "list np", style: "margin-top:16px" }, b1),
+    h("div", { class: "tiny mute", style: "padding:6px 20px 0;line-height:1.4" }, "Retire seulement la ligne de « Derniers imports ». Tes données ne bougent pas."),
+    h("div", { class: "list np", style: "margin-top:16px" }, b2),
+    h("div", { class: "tiny", style: "padding:6px 20px 0;line-height:1.4;color:" + (top.confirm ? "#ff453a" : "#8e8e93") }, top.confirm
+      ? "Sûr ? Ça efface tout ce qu'il y a aujourd'hui dans : " + tabs.map(t => BTAB[t.table].l).join(", ") + " (même ce qu'un autre import y a mis). Ça ne se rattrape pas, sauf en réimportant un fichier."
+      : "Efface tout le contenu de ces tiroirs, puis la ligne de la liste. Il faudra réimporter un fichier pour les remplir."),
+    msg);
+}
+
 /* ---------- fouiller ---------- */
-const BCATS = [["tout", "Tout"], ["joueurs", "Joueurs"], ["classements", "Classements"], ["tournois", "Tournois"], ["matchs", "Matchs"], ["archives", "Archives"], ["fiches", "Fiches"], ["calendrier", "Calendrier"], ["comptes", "Comptes"]];
+const BCATS =[["tout", "Tout"], ["joueurs", "Joueurs"], ["classements", "Classements"], ["tournois", "Tournois"], ["matchs", "Matchs"], ["archives", "Archives"], ["fiches", "Fiches"], ["calendrier", "Calendrier"], ["comptes", "Comptes"]];
 function DExplore() {
   const cat = BX.cat, qq = BX.q.trim();
   const box = h("input", { type: "search", value: BX.q, placeholder: "Un nom, un tournoi, un mot…", enterkeyhint: "search", autocapitalize: "off", spellcheck: "false",
