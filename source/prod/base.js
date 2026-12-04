@@ -89,9 +89,12 @@ function DImport() {
           else dq = dq.not(meta.del || "id", "is", null);
           const { error } = await dq; if (error) throw error;
         }
-        for (let i = 0; i < t.lignes.length; i += 400) {
-          const part = t.lignes.slice(i, i + 400);
-          const { error } = await sbq().from(t.table).upsert(part, { onConflict: meta.pk });
+        /* des paquets de 400 lignes au plus et d'environ 200 Ko : Supabase n'aime pas les envois trop lourds */
+        let i = 0;
+        while (i < t.lignes.length) {
+          const part = []; let size = 0;
+          while (i < t.lignes.length && part.length < 400 && (size < 200000 || !part.length)) { const l = t.lignes[i++]; size += JSON.stringify(l).length; part.push(l); }
+          const { error } = await sbq().from(t.table).upsert(part, { onConflict: meta.pk, defaultToNull: false });
           if (error) throw error;
           done += part.length;
           prog.textContent = meta.l + " : " + nfr(done) + " / " + nfr(total);
