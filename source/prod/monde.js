@@ -1,0 +1,80 @@
+/* ================= Le monde vivant (2.0, étape 2b) : les posts des autres =================
+   Tiroir base_posts (Supabase, seul le compte de Lucas le lit). Chaque post a son heure dans la partie
+   (« AAAA-MM-JJ HH:MM ») ; le téléphone ne le montre que quand l'horloge de la partie l'a atteinte.
+   X : « Pour vous » garde les 3 derniers jours ; les plus vieux restent sur les profils.
+   Instagram : le fil, du plus récent au plus ancien. */
+const MONDE = { x: [], ig: [], tend: [], ok: false, at: 0, base: null };
+const JOURS_FIL = 3;
+const MOIS_C = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+const kD = s => Number(String(s || "").replace(/[-: ]/g, "").slice(0, 12)) || 0;
+const nowD = () => { const n = now(); return n.date + " " + n.heure; };
+const demoD = t => t.d || (t.t && /^\d{1,2}:\d{2}$/.test(t.t) ? "2027-06-01 " + t.t.padStart(5, "0") : "2027-06-01 12:00");
+function agoTxt(d) {
+  const n = now(), a = parseD(d.slice(0, 10)), b = parseD(n.date);
+  const mins = Math.round((b - a) / 60000) + (Number(n.heure.slice(0, 2)) * 60 + Number(n.heure.slice(3))) - (Number(d.slice(11, 13)) * 60 + Number(d.slice(14, 16)));
+  if (mins < 1) return "maintenant";
+  if (mins < 60) return mins + " min";
+  if (mins < 1440) return Math.floor(mins / 60) + " h";
+  if (mins < 7 * 1440) return Math.floor(mins / 1440) + " j";
+  return Number(d.slice(8, 10)) + " " + MOIS_C[Number(d.slice(5, 7)) - 1];
+}
+/* l'heure relative d'un post X : son heure complète, ou l'heure seule des posts de la démo (1er juin) */
+function xAgo(x) { return agoTxt(/^\d{4}-/.test(String(x)) ? x : demoD({ t: x })); }
+
+const fmtN = v => typeof v !== "number" ? String(v == null || v === "" ? 0 : v) : v >= 1e6 ? (v / 1e6).toFixed(1).replace(".", ",").replace(",0", "") + " M" : v >= 1e4 ? Math.round(v / 1e3) + " k" : v >= 1e3 ? (v / 1e3).toFixed(1).replace(".", ",").replace(",0", "") + " k" : String(v);
+const toX = p => ({ nom: p.nom || p.compte, h: p.compte, t: p.quand.slice(11, 16), d: p.quand, txt: p.texte, v: !!p.verifie, cat: p.sujet,
+  n: [fmtN(p.stats && p.stats.rep), fmtN(p.stats && p.stats.rt), fmtN(p.stats && p.stats.lk), fmtN(p.stats && p.stats.vues)],
+  reps: (p.reponses || []).map(r => [r[0], r[1], r[3] || 0]), media: p.media || null, monde: 1, id0: p.id });
+const toIg = p => ({ u: p.compte, v: p.verifie ? 1 : 0, d: p.quand, t: "", img: p.image || { k: "photo", d: (p.texte || "").slice(0, 60), bg: "#2a2f45" },
+  lk: fmtN(p.stats && p.stats.lk), cap: p.texte || "", com: fmtN((p.stats && p.stats.com) || (p.reponses || []).length),
+  comments: (p.reponses || []).map(r => [r[0], r[1], r[2] || 0]), collab: (p.media && p.media.collab) || null, reel: p.media && p.media.reel ? 1 : 0, monde: 1 });
+
+async function mondeCharge() {
+  if (typeof Carnet === "undefined" || !Carnet.isReady()) return;
+  const n = now(), de = addDays(n.date, -21), a = addDays(n.date, 8);
+  try {
+    const out = [];
+    for (let i = 0; ; i += 1000) {
+      const { data, error } = await Carnet.client().from("base_posts").select("*").gte("quand", de).lte("quand", a + " 23:59").order("quand").range(i, i + 999);
+      if (error) throw error;
+      out.push(...data); if (data.length < 1000) break;
+    }
+    MONDE.x = out.filter(p => p.plateforme === "x").map(toX);
+    MONDE.ig = out.filter(p => p.plateforme === "ig").map(toIg);
+    MONDE.tend = out.filter(p => p.plateforme === "tendance");
+    MONDE.ok = true; MONDE.at = Date.now(); MONDE.win = [de, a];
+    refresh();
+  } catch (e) { console.error("monde", e); }
+}
+
+/* avant chaque affichage : on pose dans les fils ce que l'horloge de la partie permet de voir */
+function mondeSync() {
+  if (!MONDE.base) MONDE.base = { feed: D.x.feed.slice(), reserve: D.x.reserve.slice(), news: D.x.news.slice(), ig: D.ig.feed.slice(), trends: D.x.trends.slice() };
+  const B = MONDE.base, k = kD(nowD()), k3 = kD(addDays(now().date, -JOURS_FIL) + " " + now().heure);
+  const vis = t => kD(t.d || demoD(t)) <= k;
+  const xs = MONDE.x.filter(vis).concat(B.feed.filter(vis), B.reserve.filter(vis));
+  xs.sort((a, b) => kD(b.d || demoD(b)) - kD(a.d || demoD(a)));
+  D.x.feed = xs.filter(t => kD(t.d || demoD(t)) >= k3);
+  D.x.reserve = [];
+  MONDE.vieux = xs.filter(t => kD(t.d || demoD(t)) < k3);
+  const igs = MONDE.ig.filter(p => kD(p.d) <= k).concat(B.ig.filter(p => kD(p.d) <= k));
+  igs.sort((a, b) => kD(b.d) - kD(a.d));
+  igs.forEach(p => { if (p.d) p.t = agoTxt(p.d); });
+  D.ig.feed = igs;
+  /* les tendances : celles des dernières 24 heures de la partie, sinon celles de la démo */
+  const k1 = kD(addDays(now().date, -1) + " " + now().heure);
+  const tr = MONDE.tend.filter(p => kD(p.quand) <= k && kD(p.quand) >= k1).sort((a, b) => ((b.stats && b.stats.posts) || 0) - ((a.stats && a.stats.posts) || 0));
+  D.x.trends = tr.length ? tr.map(p => [p.texte, (p.sujet || "Sport") + " · Tendance", (p.stats && p.stats.posts_txt) || fmtN((p.stats && p.stats.posts) || 0)]) : B.trends;
+  if (MONDE.ok && MONDE.win && (now().date < addDays(MONDE.win[0], 7) || now().date > addDays(MONDE.win[1], -2)) && Date.now() - MONDE.at > 20000) mondeCharge();
+}
+/* les profils et la recherche voient aussi les posts sortis de « Pour vous » */
+function xAll() { return D.x.feed.concat(MONDE.vieux || [], D.x.news); }
+
+(function () {
+  const r0 = render;
+  render = function (opts) { try { mondeSync(); } catch (e) { console.error(e); } return r0(opts); };
+  const start = () => { if (typeof Carnet !== "undefined" && Carnet.isReady()) mondeCharge(); else setTimeout(start, 800); };
+  start();
+  setInterval(() => { if (document.visibilityState === "visible") mondeCharge(); }, 5 * 60 * 1000);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - MONDE.at > 60000) mondeCharge(); });
+})();

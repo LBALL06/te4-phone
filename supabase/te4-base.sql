@@ -135,6 +135,27 @@ create table if not exists public.base_actu (
 );
 create index if not exists base_actu_quand on public.base_actu (quand);
 
+-- les posts des autres (X, Instagram) et les tendances, montrés quand l'heure de la partie arrive (étape 2b)
+create table if not exists public.base_posts (
+  id         text primary key,
+  plateforme text not null check (plateforme in ('x', 'ig', 'tendance')),
+  quand      text not null,                  -- heure de la partie : « 2027-06-02 14:05 »
+  compte     text not null,                  -- le pseudo, sans @
+  nom        text,
+  verifie    boolean not null default false,
+  sujet      text,                           -- tennis, foot, nba, f1, rugby, hockey, actu, culture…
+  type       text,                           -- actu, debat, souvenir, sondage, stat, blague, reaction, info
+  texte      text not null default '',
+  media      jsonb,                          -- X : vs, stat, video… ; Insta : collab, reel
+  image      jsonb,                          -- Insta : une description de la photo, jamais une image inventée
+  stats      jsonb not null default '{}'::jsonb, -- X : rep, rt, lk, vues ; Insta : lk, com ; tendance : posts
+  reponses   jsonb not null default '[]'::jsonb, -- [[pseudo, texte, j'aime, profondeur]]
+  tags       text[] not null default '{}',
+  source     text,
+  maj        timestamptz not null default now()
+);
+create index if not exists base_posts_quand on public.base_posts (plateforme, quand);
+
 create table if not exists public.base_imports (
   id      bigserial primary key,
   quand   timestamptz not null default now(),
@@ -147,7 +168,7 @@ do $$
 declare t text;
 begin
   foreach t in array array['base_joueurs','base_classements','base_tournois','base_matchs','base_fiches',
-                           'base_archives','base_calendrier','base_comptes','base_imports','base_telephone','base_actu'] loop
+                           'base_archives','base_calendrier','base_comptes','base_imports','base_telephone','base_actu','base_posts'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon', t);
     execute format('grant select, insert, update, delete on public.%I to authenticated', t);

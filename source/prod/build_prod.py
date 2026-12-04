@@ -31,7 +31,8 @@ js = (open("source/prod/socle_boot.js").read() + "\n" + open("source/prod/sbshim
       + "\n".join(files[f] for f in ["core.js","core2.js","apps1.js","apps1b.js","apps2.js","apps3.js","apps3b.js","gestures.js","init.js"])
       + "\n" + open("source/prod/prod_after.js").read()
       + "\n" + open("source/prod/base.js").read()
-      + "\n" + open("source/prod/live.js").read())
+      + "\n" + open("source/prod/live.js").read()
+      + "\n" + open("source/prod/monde.js").read())
 assert "</script" not in js.lower()
 assert not re.search(r"[\w.+-]+@icloud\.com", js + data), "une vraie adresse mail est restée"
 

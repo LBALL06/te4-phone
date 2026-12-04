@@ -4,7 +4,8 @@ const BTAB = {
   base_joueurs: { l: "Joueurs et joueuses", pk: "id" }, base_classements: { l: "Classements", pk: "circuit,type,date,joueur_id", del: "circuit" },
   base_tournois: { l: "Tournois", pk: "id" }, base_matchs: { l: "Matchs", pk: "id" }, base_fiches: { l: "Fiches", pk: "id" },
   base_archives: { l: "Archives", pk: "id" }, base_calendrier: { l: "Calendrier", pk: "id" }, base_comptes: { l: "Comptes", pk: "id" },
-  base_telephone: { l: "Contenu du téléphone", pk: "id" }, base_actu: { l: "À la une", pk: "id" }
+  base_telephone: { l: "Contenu du téléphone", pk: "id" }, base_actu: { l: "À la une", pk: "id" },
+  base_posts: { l: "Posts des autres (X, Insta)", pk: "id" }
 };
 const TOUR_L = { Q1: "Qualifs 1", Q2: "Qualifs 2", Q3: "Qualifs 3", T1: "1er tour", T2: "2e tour", T3: "3e tour", T4: "4e tour", "8e": "8es", QF: "Quarts", SF: "Demies", F: "Finale", RR1: "Poule, 1re journée", RR2: "Poule, 2e journée", RR3: "Poule, 3e journée", RR: "Poule", Simple: "Coupe Davis" };
 const sbq = () => Carnet.client();
