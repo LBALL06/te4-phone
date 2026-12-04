@@ -169,23 +169,50 @@ function IgPost(key, top) {
 }
 function IgComments(key, top) {
   const p = postBy(key) || { comments: [], u: key.split("|")[1] || "", cap: "" };
-  const list = h("div");
+  const list = h("div"), ouverts = top.ouverts || (top.ouverts = new Set());
+  let cible = null;
+  const bar = h("div", { class: "row tiny mute", style: "display:none;padding:8px 14px;background:#262626;justify-content:space-between" });
+  /* répondre à un commentaire : on le touche (ou « Répondre ») ; la photo ouvre le profil */
+  const viser = (ck, u, txt) => { cible = { ck, u, txt }; bar.style.display = "flex"; bar.replaceChildren(h("span", null, "En réponse à " + u), h("button", { onclick: () => { cible = null; bar.style.display = "none"; inp.value = ""; inp.placeholder = "Ajouter un commentaire pour " + p.u + "…"; } }, "✕")); inp.value = "@" + u + " "; inp.placeholder = "Répondre à " + u + "…"; inp.focus(); };
+  const nar = k => typeof mondeReplies === "function" ? mondeReplies(k) : [];
+  const row = (u, txt, likes, ck, ind, when, onReply) => { const l = flag(IGD, "clikes", ck); return h("div", { class: "cmt", style: ind ? "padding-left:44px" : "" }, h("button", { onclick: () => openProfile(u) }, igAv(u, ind ? 28 : 32)), h("div", { class: "grow tx", onclick: onReply }, h("b", null, u + " "), txt, h("div", { class: "tiny mute", style: "margin-top:3px" }, (when ? when + " · " : "") + (Number(likes || 0) + (l ? 1 : 0)) + " J'aime · ", h("button", { class: "tiny mute", onclick: e => { e.stopPropagation(); onReply(); } }, "Répondre"))), h("button", { style: l ? "color:#ff3040" : "", onclick: () => { toggleFlag(IGD, "clikes", ck); fill(); } }, svg("heart", l ? "f" : ""))); };
+  const mineRow = (c, ind) => h("div", { class: "cmt", style: ind ? "padding-left:44px" : "" }, igAv("me", ind ? 28 : 32), h("div", { class: "grow tx" }, h("b", null, igMe().user + " "), c.texte, h("div", { class: "tiny mute", style: "margin-top:3px" }, dayLabel(c.date) + " " + c.heure)), h("button", { class: "tiny mute", onclick: () => S.db && S.db.doc("comments/" + c.id).delete() }, "Supprimer"));
+  /* sous un commentaire : les réponses des autres, les tiennes, et ce qu'on te répond (le narrateur) */
+  const fil = (gk, keys, kids, mine) => {
+    const rows = [];
+    kids.forEach(j => { const c = p.comments[j], ck = key + "#" + j; rows.push(row(c[0], c[1], c[2], ck, 1, "", () => viser(gk, c[0], c[1]))); });
+    keys.forEach(k => nar(k).forEach(r => rows.push(row(r.compte, r.texte, 0, "n|" + r.compte + r.heure, 1, dayLabel(r.date) + " " + r.heure, () => viser(gk, r.compte, r.texte)))));
+    mine.forEach(c => { rows.push(mineRow(c, 1)); nar("c|" + c.id).forEach(r => rows.push(row(r.compte, r.texte, 0, "n|" + r.compte + r.heure, 1, dayLabel(r.date) + " " + r.heure, () => viser(gk, r.compte, r.texte)))); });
+    if (!rows.length) return [];
+    const autres = kids.length + keys.reduce((n, k) => n + nar(k).length, 0);
+    if (ouverts.has(gk) || mine.length || autres === 0) return rows;
+    return [h("button", { class: "tiny mute", style: "padding:2px 0 10px 58px;text-align:left", onclick: () => { ouverts.add(gk); fill(); } }, "——  Voir " + (autres > 1 ? "les " + autres + " réponses" : "la réponse"))];
+  };
   const fill = () => {
-    const mine = S.dbComments.filter(c => c.post === key).sort((a, b) => (a.c || 0) - (b.c || 0));
+    const all = S.dbComments.filter(c => c.post === key).sort((a, b) => (a.c || 0) - (b.c || 0));
+    const top0 = all.filter(c => !c.replyTo), reps = gk => all.filter(c => c.replyTo === gk);
+    const cs = p.comments || [], out = [];
+    cs.forEach((c, i) => {
+      if (c[3]) return;
+      const kids = []; for (let j = i + 1; j < cs.length && cs[j][3]; j++) kids.push(j);
+      const gk = key + "#" + i;
+      out.push(row(c[0], c[1], c[2], gk, 0, "", () => viser(gk, c[0], c[1])));
+      out.push(...fil(gk, [gk].concat(kids.map(j => key + "#" + j)), kids, reps(gk)));
+    });
+    top0.forEach(c => { const gk = "c|" + c.id; out.push(mineRow(c, 0)); out.push(...nar(gk).map(r => row(r.compte, r.texte, 0, "n|" + r.compte + r.heure, 1, dayLabel(r.date) + " " + r.heure, () => viser(gk, r.compte, r.texte)))); reps(gk).forEach(m => { out.push(mineRow(m, 1)); nar("c|" + m.id).forEach(r => out.push(row(r.compte, r.texte, 0, "n|" + r.compte + r.heure, 1, dayLabel(r.date) + " " + r.heure, () => viser(gk, r.compte, r.texte)))); }); });
     list.replaceChildren(
-      p.cap ? h("div", { class: "cmt", style: "border-bottom:.5px solid #262626;padding-bottom:12px" }, igAv(p.u, 34), h("div", { class: "tx" }, h("b", null, p.u + " "), p.cap, h("div", { class: "tiny mute" }, p.t || ""))) : null,
-      ...(p.comments || []).map((c, i) => { const ck = key + "#" + i, l = flag(IGD, "clikes", ck); return h("div", { class: "cmt" }, h("button", { onclick: () => openProfile(c[0]) }, igAv(c[0], 32)), h("div", { class: "grow tx" }, h("b", null, c[0] + " "), c[1], h("div", { class: "tiny mute", style: "margin-top:3px" }, (c[2] + (l ? 1 : 0)) + " J'aime · ", h("button", { class: "tiny mute", onclick: () => { inp.value = "@" + c[0] + " "; inp.focus(); } }, "Répondre"))), h("button", { style: l ? "color:#ff3040" : "", onclick: () => { toggleFlag(IGD, "clikes", ck); fill(); } }, svg("heart", l ? "f" : ""))); }),
-      ...mine.flatMap(c => [h("div", { class: "cmt" }, igAv("me", 32), h("div", { class: "grow tx" }, h("b", null, igMe().user + " "), c.texte, h("div", { class: "tiny mute", style: "margin-top:3px" }, dayLabel(c.date) + " " + c.heure)), h("button", { class: "tiny mute", onclick: () => S.db && S.db.doc("comments/" + c.id).delete() }, "Supprimer")),
-        ...(typeof mondeReplies === "function" ? mondeReplies("c|" + c.id) : []).map(r => h("div", { class: "cmt", style: "padding-left:44px" }, h("button", { onclick: () => openProfile(r.compte) }, igAv(r.compte, 28)), h("div", { class: "grow tx" }, h("b", null, r.compte + " "), r.texte, h("div", { class: "tiny mute", style: "margin-top:3px" }, dayLabel(r.date) + " " + r.heure))))]),
-      !(p.comments || []).length && !mine.length ? h("div", { class: "mute", style: "text-align:center;padding:40px" }, "Pas encore de commentaires. Lancez la conversation.") : null);
+      p.cap ? h("div", { class: "cmt", style: "border-bottom:.5px solid #262626;padding-bottom:12px" }, h("button", { onclick: () => openProfile(p.u) }, igAv(p.u, 34)), h("div", { class: "tx" }, h("b", null, p.u + " "), p.cap, h("div", { class: "tiny mute" }, p.t || ""))) : null,
+      ...out,
+      !cs.length && !all.length ? h("div", { class: "mute", style: "text-align:center;padding:40px" }, "Pas encore de commentaires. Lancez la conversation.") : null);
   };
   fill();
   const inp = h("input", { placeholder: "Ajouter un commentaire pour " + p.u + "…", style: "flex:1;background:none;border:0;outline:0;color:#fff" });
-  const send = () => { const t = inp.value.trim(); if (!t) return; if (!S.db) return toast("Le carnet n'est pas connecté"); const n = now(); S.db.collection("comments").add({ post: key, texte: t.slice(0, 500), date: n.date, heure: n.heure, c: Date.now() }).then(() => inp.value = "").catch(() => toast("Pas publié")); };
+  const send = () => { const t = inp.value.trim(); if (!t) return; if (!S.db) return toast("Le carnet n'est pas connecté"); const n = now(); const c0 = cible; S.db.collection("comments").add(Object.assign({ post: key, sur: "@" + p.u + " : " + String(p.cap || "").slice(0, 150), texte: t.slice(0, 500), date: n.date, heure: n.heure, c: Date.now() }, c0 ? { replyTo: c0.ck, replyU: c0.u, replyTxt: String(c0.txt || "").slice(0, 200) } : {})).then(() => { inp.value = ""; if (c0) { ouverts.add(c0.ck); cible = null; bar.style.display = "none"; inp.placeholder = "Ajouter un commentaire pour " + p.u + "…"; } }).catch(() => toast("Pas publié")); };
   inp.addEventListener("keydown", e => { if (e.key === "Enter") send(); });
   top.update = fill;
   return h("div", { class: "view ig" }, h("div", { class: "row", style: "padding:56px 14px 10px;gap:12px;border-bottom:.5px solid #262626" }, igBack(), h("b", { class: "grow", style: "font-size:17px;text-align:center" }, "Commentaires"), h("button", { onclick: () => shareSheet("Publication de @" + p.u) }, svg("plane"))),
     h("div", { class: "scroll" }, list),
+    bar,
     h("div", { class: "row", style: "gap:14px;padding:8px 14px;font-size:24px;border-top:.5px solid #262626" }, ["❤️", "🙌", "🔥", "👏", "😢", "😍", "😮", "😂"].map(e => h("button", { onclick: () => { inp.value += e; } }, e))),
     h("div", { class: "row", style: "gap:10px;padding:6px 14px 30px" }, igAv("me", 34), h("div", { class: "row grow", style: "border:1px solid #363636;border-radius:22px;padding:9px 14px" }, inp, h("button", { style: "color:#0095f6;font-weight:600", onclick: send }, "Publier"))));
 }
@@ -309,7 +336,20 @@ function IgThread(id, top) {
 /* ================= X ================= */
 const XS = { shown: 0 };
 const XD = "save/x";
-const xkey = t => t.id ? "me|" + t.id : t.h + "|" + t.t + "|" + String(t.txt).slice(0, 14);
+const xkey = t => t.rk || (t.id ? "me|" + t.id : t.h + "|" + t.t + "|" + String(t.txt).slice(0, 14));
+/* une réponse sous le post d'un autre, vue comme un post : sa clé = la clé du post + « #r » + son rang ;
+   reps = [[pseudo, texte, profondeur, j'aime], …] (profondeur 1 = réponse à la réponse d'au-dessus) */
+function xRep(t, i) {
+  const r = t.reps[i], dep = r[2] || 0, kids = [];
+  for (let j = i + 1; j < t.reps.length && (t.reps[j][2] || 0) > dep; j++) if ((t.reps[j][2] || 0) === dep + 1) kids.push(j);
+  let upi = -1; if (dep) for (let j = i - 1; j >= 0; j--) if ((t.reps[j][2] || 0) < dep) { upi = j; break; }
+  return { rk: xkey(t) + "#r" + i, h: r[0], nom: r[0], t: t.t, d: t.d, txt: r[1], v: false, parent: t, i, upi, kids, to: upi >= 0 ? t.reps[upi][0] : t.h, n: [String(kids.length), "0", String(r[3] || 0), ""] };
+}
+function xFind(k) {
+  const m = /^(.*)#r(\d+)$/.exec(k || "");
+  if (!m) return xAll().find(x => xkey(x) === k);
+  const p = xAll().find(x => xkey(x) === m[1]); return p && p.reps && p.reps[+m[2]] ? xRep(p, +m[2]) : null;
+}
 function xMe() { const d = docGet(XD); return { h: D.x.me.h, nom: d.nom || D.x.me.nom, bio: d.bio || "", abonnes: D.x.me.abonnes, abonnements: String(Number(D.x.me.abonnements) + Object.keys(d.follows || {}).length) }; }
 function xAv(handle, size) { const a = avatar(handle, size, handle); if (handle === D.x.me.h) { a.textContent = "B"; a.style.background = "#3a3f47"; } return a; }
 function xAgo(hm) { const [a, b] = hm.split(":").map(Number); const n = now(); const d = n.date === "2027-06-01" ? (Number(n.heure.slice(0, 2)) * 60 + Number(n.heure.slice(3))) - (a * 60 + b) : 9999; return d < 0 ? hm : d < 60 ? d + " min" : d < 1440 ? Math.floor(d / 60) + " h" : "1 juin"; }
@@ -331,7 +371,7 @@ function xBtns(t, own) {
   const bump = (s, on) => on ? (/^\d+$/.test(s) ? String(Number(s) + 1) : s) : s;
   const nrep = (own ? 0 : 0) + S.dbTweets.filter(x => x.replyTo === k).length;
   return h("div", { class: "ft" },
-    h("button", { svg: ic("comment") + (nrep ? (/^\d+$/.test(n[0]) ? Number(n[0]) + nrep : n[0]) : n[0]), onclick: e => { e.stopPropagation(); go(XCompose, { replyTo: k, to: own ? D.x.me.h : t.h }); } }),
+    h("button", { svg: ic("comment") + (nrep ? (/^\d+$/.test(n[0]) ? Number(n[0]) + nrep : n[0]) : n[0]), onclick: e => { e.stopPropagation(); go(XCompose, { replyTo: k, to: own ? D.x.me.h : t.h, txt: own ? t.texte : t.txt }); } }),
     h("button", { class: r ? "on-r" : "", svg: ic("repost") + bump(n[1], r), onclick: e => { e.stopPropagation(); sheet(null, [{ l: r ? "Annuler le repost" : "Reposter", f: () => { toggleFlag(XD, "rts", k); refresh(); } }, { l: "Citer", f: () => go(XCompose, { quote: (own ? t.texte : t.txt).slice(0, 80) }) }]); } }),
     h("button", { class: l ? "on-l" : "", svg: (l ? ic("heart").replace("<path", '<path fill="currentColor"') : ic("heart")) + bump(n[2], l), onclick: e => { e.stopPropagation(); toggleFlag(XD, "likes", k); refresh(); } }),
     h("button", { svg: ic("bars") + n[3], onclick: e => { e.stopPropagation(); toast(n[3] + " vues"); } }),
@@ -340,7 +380,7 @@ function xBtns(t, own) {
 function tweetEl(t, own) {
   const hd = own ? D.x.me.h : t.h;
   const goAcc = e => { e.stopPropagation(); go(XAccount, hd); };
-  const re = own && t.replyTo ? (t.replyTo.startsWith("me|") ? D.x.me.h : t.replyTo.split("|")[0]) : null;
+  const re = own && t.replyTo ? (t.replyH || (t.replyTo.startsWith("me|") ? D.x.me.h : t.replyTo.split("|")[0])) : null;
   return h("div", { class: "tw", onclick: () => go(XThread, own ? { own: 1, id: t.id } : { k: xkey(t) }) }, h("button", { onclick: goAcc }, xAv(hd, 40)),
     h("div", { class: "grow", style: "min-width:0" }, h("div", { class: "hd" }, h("button", { onclick: goAcc, class: "row", style: "gap:4px;min-width:0" }, h("b", null, own ? xMe().nom : t.nom), t.v ? h("span", { class: "vb" }, "✓") : null), h("span", { class: "h" }, "@" + hd + " · " + (own ? shortWhen(t.date, t.heure) : xAgo(t.d || t.t))), h("div", { class: "grow" }), h("button", { class: "h", onclick: e => { e.stopPropagation(); sheet(null, [{ l: flag(XD, "follows", hd) ? "Ne plus suivre @" + hd : "Suivre @" + hd, f: () => toggleFlag(XD, "follows", hd) }, { l: "Pas intéressé par ce post", f: () => toast("On vous en montrera moins") }, { l: "Masquer @" + hd, f: () => toast("Masquer : pas dans la démo") }, { l: "Signaler le post", red: 1, f: () => toast("Merci") }]); } }, "···")),
       re ? h("div", { class: "tiny mute" }, "En réponse à @" + re) : null,
@@ -432,21 +472,25 @@ function XAccount(hd, top) {
 }
 function XThread(a, top) {
   const own = !!a.own;
-  const t = own ? S.dbTweets.find(x => x.id === a.id) : xAll().find(x => xkey(x) === a.k);
+  const t = own ? S.dbTweets.find(x => x.id === a.id) : xFind(a.k);
   if (!t) return h("div", { class: "view xx" }, h("div", { class: "top" }), navbar("Post", { color: "#e7e9ea" }), h("div", { class: "mute", style: "padding:30px" }, "Post introuvable"));
   const k = xkey(t), hd = own ? D.x.me.h : t.h;
   const mine = S.dbTweets.filter(x => x.replyTo === k).sort((x, y) => (x.c || 0) - (y.c || 0));
   top.update = () => { saveScroll(); render({ noanim: true }); };
   const inp = h("input", { placeholder: "Poster votre réponse", style: "flex:1;background:none;border:0;outline:0;color:#e7e9ea" });
-  const send = () => { const x = inp.value.trim(); if (!x) return; if (!S.db) return toast("Le carnet n'est pas connecté"); const n = now(); S.db.collection("tweets").add({ texte: x.slice(0, 280), replyTo: k, date: n.date, heure: n.heure, c: Date.now() }).then(() => inp.value = "").catch(() => toast("Pas posté")); };
+  const send = () => { const x = inp.value.trim(); if (!x) return; if (!S.db) return toast("Le carnet n'est pas connecté"); const n = now(); S.db.collection("tweets").add({ texte: x.slice(0, 280), replyTo: k, replyH: hd, replyTxt: String(own ? t.texte : t.txt).slice(0, 200), date: n.date, heure: n.heure, c: Date.now() }).then(() => inp.value = "").catch(() => toast("Pas posté")); };
+  const nRep = rk => S.dbTweets.filter(x => x.replyTo === rk).length + (typeof mondeReplies === "function" ? mondeReplies(rk).length : 0);
+  const repRow = (rp, ind) => { const nr = rp.kids.length + nRep(rp.rk); return h("div", { class: "tw", style: ind ? "padding-left:52px" : "", onclick: () => go(XThread, { k: rp.rk }) }, h("button", { onclick: e => { e.stopPropagation(); go(XAccount, rp.h); } }, xAv(rp.h, ind ? 30 : 36)), h("div", { class: "grow" }, h("div", { class: "hd" }, h("b", null, rp.h), h("span", { class: "h" }, "@" + rp.h)), ind ? h("div", { class: "tiny mute" }, "En réponse à @" + rp.to) : null, h("div", { class: "tx" }, rp.txt), nr && !ind ? h("div", { class: "tiny", style: "color:#1d9bf0;margin-top:4px" }, nr + (nr > 1 ? " réponses" : " réponse")) : null)); };
+  const par = t.parent ? (t.upi >= 0 ? xRep(t.parent, t.upi) : t.parent) : null;
   inp.addEventListener("keydown", e => { if (e.key === "Enter") send(); });
   return h("div", { class: "view xx" }, h("div", { class: "top" }), navbar("Post", { color: "#e7e9ea" }), h("div", { class: "scroll" },
-    h("div", { style: "padding:10px 16px;border-bottom:.5px solid #2f3336" }, h("button", { class: "row", onclick: () => go(XAccount, hd) }, xAv(hd, 44), h("div", { class: "grow", style: "text-align:left" }, h("b", null, own ? xMe().nom : t.nom, t.v ? h("span", { class: "vb", style: "margin-left:4px" }, "✓") : null), h("div", { class: "mute" }, "@" + hd))),
+    par ? h("div", { class: "tw", style: "opacity:.85", onclick: () => go(XThread, { k: xkey(par) }) }, h("button", { onclick: e => { e.stopPropagation(); go(XAccount, par.h); } }, xAv(par.h, 36)), h("div", { class: "grow" }, h("div", { class: "hd" }, h("b", null, par.nom || par.h), h("span", { class: "h" }, "@" + par.h)), h("div", { class: "tx" }, String(par.txt).slice(0, 200)))) : null,
+    h("div", { style: "padding:10px 16px;border-bottom:.5px solid #2f3336" }, par ? h("div", { class: "tiny mute", style: "margin-bottom:6px" }, "En réponse à @" + t.to) : null, h("button", { class: "row", onclick: () => go(XAccount, hd) }, xAv(hd, 44), h("div", { class: "grow", style: "text-align:left" }, h("b", null, own ? xMe().nom : t.nom, t.v ? h("span", { class: "vb", style: "margin-left:4px" }, "✓") : null), h("div", { class: "mute" }, "@" + hd))),
       h("div", { style: "font-size:17px;line-height:1.4;white-space:pre-wrap;margin-top:10px" }, own ? t.texte : t.txt), own ? ownMedia(t) : xMedia(t.media),
-      h("div", { class: "mute small", style: "margin:12px 0" }, (own ? t.heure : (t.d ? t.d.slice(11, 16) : t.t)) + " · " + jourLong(own ? t.date : (t.d ? t.d.slice(0, 10) : "2027-06-01")) + " 2027" + (own ? "" : " · " + t.n[3] + " vues")),
+      h("div", { class: "mute small", style: "margin:12px 0" }, (own ? t.heure : (t.d ? t.d.slice(11, 16) : t.t)) + " · " + jourLong(own ? t.date : (t.d ? t.d.slice(0, 10) : "2027-06-01")) + " 2027" + (own || !t.n[3] ? "" : " · " + t.n[3] + " vues")),
       own ? null : h("div", { class: "small", style: "border-top:.5px solid #2f3336;padding-top:10px" }, h("b", null, t.n[1]), h("span", { class: "mute" }, " Reposts   "), h("b", null, t.n[2]), h("span", { class: "mute" }, " J'aime")), xBtns(t, own)),
-    (own ? [] : t.reps).map(([u, x, d]) => h("div", { class: "tw", style: d ? "padding-left:52px" : "", onclick: () => go(XAccount, u) }, xAv(u, d ? 30 : 36), h("div", { class: "grow" }, h("div", { class: "hd" }, h("b", null, u), h("span", { class: "h" }, "@" + u)), d ? h("div", { class: "tiny mute" }, "En réponse") : null, h("div", { class: "tx" }, x)))),
-    (typeof mondeReplies === "function" ? mondeReplies(k) : []).map(x => tweetEl(x)),
+    own ? [] : t.parent ? t.kids.map(j => repRow(xRep(t.parent, j), 0)) : (t.reps || []).map((r, i) => repRow(xRep(t, i), r[2])),
+    own || t.parent ? (typeof mondeReplies === "function" ? mondeReplies(k) : []).map(x => tweetEl(x)) : [],
     mine.flatMap(x => [tweetEl(x, true), ...(typeof mondeReplies === "function" ? mondeReplies("me|" + x.id) : []).map(r => h("div", { style: "padding-left:36px" }, tweetEl(r)))])),
     h("div", { class: "row", style: "padding:8px 14px 30px;border-top:.5px solid #2f3336;gap:10px" }, xAv(D.x.me.h, 32), inp, h("button", { style: "background:#1d9bf0;border-radius:16px;padding:6px 14px;font-weight:700", onclick: send }, "Répondre")));
 }
@@ -457,7 +501,7 @@ function XCompose(a, top) {
   const cnt = h("span", { class: "small mute" }, String(280 - ta.value.length));
   const prevM = h("div", { style: "padding:0 16px 0 68px" });
   ta.addEventListener("input", () => cnt.textContent = 280 - ta.value.length);
-  const post = () => { const x = ta.value.trim() || (a.media ? " " : ""); if (!x) return; if (!S.db) return toast("Le carnet n'est pas connecté"); const n = now(); S.db.collection("tweets").add(Object.assign({ texte: x.slice(0, 280), date: n.date, heure: n.heure, c: Date.now() }, a.replyTo ? { replyTo: a.replyTo } : {}, a.media ? mediaFields(a.media) : {})).then(() => back()).catch(() => toast("Pas posté")); };
+  const post = () => { const x = ta.value.trim() || (a.media ? " " : ""); if (!x) return; if (!S.db) return toast("Le carnet n'est pas connecté"); const n = now(); S.db.collection("tweets").add(Object.assign({ texte: x.slice(0, 280), date: n.date, heure: n.heure, c: Date.now() }, a.replyTo ? { replyTo: a.replyTo, replyH: a.to, replyTxt: String(a.txt || "").slice(0, 200) } : {}, a.media ? mediaFields(a.media) : {})).then(() => back()).catch(() => toast("Pas posté")); };
   top.static = true;
   return h("div", { class: "view xx" }, h("div", { class: "top" }), h("div", { class: "row", style: "padding:6px 16px;justify-content:space-between" }, h("button", { onclick: back }, "Annuler"), h("button", { style: "background:#1d9bf0;border-radius:18px;padding:7px 16px;font-weight:700", onclick: post }, a.replyTo ? "Répondre" : "Poster")),
     a.replyTo ? h("div", { class: "small mute", style: "padding:6px 16px 0 68px" }, "En réponse à @" + a.to) : null,

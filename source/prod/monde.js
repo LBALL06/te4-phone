@@ -24,10 +24,10 @@ function xAgo(x) { return agoTxt(/^\d{4}-/.test(String(x)) ? x : demoD({ t: x })
 const fmtN = v => typeof v !== "number" ? String(v == null || v === "" ? 0 : v) : v >= 1e6 ? (v / 1e6).toFixed(1).replace(".", ",").replace(",0", "") + " M" : v >= 1e4 ? Math.round(v / 1e3) + " k" : v >= 1e3 ? (v / 1e3).toFixed(1).replace(".", ",").replace(",0", "") + " k" : String(v);
 const toX = p => ({ nom: p.nom || p.compte, h: p.compte, t: p.quand.slice(11, 16), d: p.quand, txt: p.texte, v: !!p.verifie, cat: p.sujet,
   n: [fmtN(p.stats && p.stats.rep), fmtN(p.stats && p.stats.rt), fmtN(p.stats && p.stats.lk), fmtN(p.stats && p.stats.vues)],
-  reps: (p.reponses || []).map(r => [r[0], r[1], r[3] || 0]), media: p.media || null, monde: 1, id0: p.id });
+  reps: (p.reponses || []).map(r => [r[0], r[1], r[3] || 0, fmtN(r[2] || 0)]), media: p.media || null, monde: 1, id0: p.id });
 const toIg = p => ({ u: p.compte, v: p.verifie ? 1 : 0, d: p.quand, t: "", img: p.image || { k: "photo", d: (p.texte || "").slice(0, 60), bg: "#2a2f45" },
   lk: fmtN(p.stats && p.stats.lk), cap: p.texte || "", com: fmtN((p.stats && p.stats.com) || (p.reponses || []).length),
-  comments: (p.reponses || []).map(r => [r[0], r[1], r[2] || 0]), collab: (p.media && p.media.collab) || null, reel: p.media && p.media.reel ? 1 : 0, monde: 1 });
+  comments: (p.reponses || []).map(r => [r[0], r[1], r[2] || 0, r[3] || 0]), collab: (p.media && p.media.collab) || null, reel: p.media && p.media.reel ? 1 : 0, monde: 1 });
 
 async function mondeCharge() {
   if (typeof Carnet === "undefined" || !Carnet.isReady()) return;
@@ -108,7 +108,7 @@ function mondeSync() {
   const vis = t => kD(t.d || demoD(t)) <= k;
   const xs = MONDE.x.concat(narX).filter(vis).concat(B.feed.filter(vis), B.reserve.filter(vis));
   xs.sort((a, b) => kD(b.d || demoD(b)) - kD(a.d || demoD(a)));
-  xs.forEach(t => { const rp = S.dbMonde.filter(m => m.reponse_a === xkey(t) && mVis(m)); if (rp.length) t.reps = (t.reps0 || (t.reps0 = t.reps || [])).concat(rp.map(m => [m.compte, m.texte, 1])); });
+  xs.forEach(t => { const rp = S.dbMonde.filter(m => m.reponse_a === xkey(t) && mVis(m)).sort((a, b) => kD(mQuand(a)) - kD(mQuand(b))); t.reps = (t.reps0 || (t.reps0 = t.reps || [])).concat(rp.map(m => [m.compte, m.texte, 0, fmtN((m.stats && m.stats.lk) || 0)])); });
   D.x.feed = xs.filter(t => kD(t.d || demoD(t)) >= k3);
   D.x.reserve = [];
   MONDE.vieux = xs.filter(t => kD(t.d || demoD(t)) < k3);
