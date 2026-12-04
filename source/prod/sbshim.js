@@ -105,7 +105,7 @@ const Carnet = (() => {
   }
   async function signOut() { try { await sbc.auth.signOut(); } finally { location.reload(); } }
   async function reload() { if (ready) await loadAll(); }
-  return { init, signIn, signOut, reload, dbP, assets, email: () => (user && user.email) || "", isReady: () => ready };
+  return { init, signIn, signOut, reload, dbP, assets, client: () => sbc, email: () => (user && user.email) || "", isReady: () => ready };
 })();
 window.claude = { use: n => n === "db" ? Carnet.dbP : n === "assets" ? Carnet.dbP.then(() => Carnet.assets) : Promise.resolve(null) };
 
