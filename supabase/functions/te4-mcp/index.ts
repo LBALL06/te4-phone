@@ -112,7 +112,7 @@ const ECRIRE_PROPS = {
             "tendance",
             "abonnes"
           ],
-          "description": "monde : x = un post X, ig = un post ou un commentaire Instagram, tendance = une tendance X (texte = le sujet), abonnes = les abonnés de Lucas qui bougent après un grand moment (sujet = ig ou x ; texte = le gain, « +180000 », qui arrive sur trois jours à partir de date et heure)."
+          "description": "monde : x = un post X, ig = un post ou un commentaire Instagram, tendance = une tendance X (texte = le sujet), abonnes = les abonnés de Lucas qui bougent après un grand moment (sujet = ig ou x ; texte = le gain, « +180000 », qui arrive sur trois jours à partir de date et heure). Sur X, Lucas est @BAST0S135, un compte anonyme : personne ne sait que c'est lui ; ses abonnés X ne bougent que si un de ses posts tourne."
         },
         "compte": {
           "type": "string",
@@ -132,7 +132,7 @@ const ECRIRE_PROPS = {
         },
         "reponse_a": {
           "type": "string",
-          "description": "monde : pour répondre à Lucas, « me|<id> » (son tweet, sa réponse ou son post Insta, l'id vient de lireCarnet) ou « c|<id> » (son commentaire Insta). Sans reponse_a, c'est un post dans le fil."
+          "description": "monde : pour répondre à Lucas, « me|<id> » (son tweet, sa réponse ou son post Insta, l'id vient de lireCarnet) ou « c|<id> » (son commentaire Insta). Pour écrire sous la réponse ou le commentaire de quelqu'un d'autre, reprends le replyTo de Lucas (replyH / replyU et replyTxt disent à qui et à quoi il répond). Sans reponse_a, c'est un post dans le fil."
         },
         "date": {
           "type": "string",
