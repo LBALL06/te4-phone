@@ -4,8 +4,11 @@ os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 OUT = sys.argv[1] if len(sys.argv) > 1 else "index.html"
 SRC = "source/src/"
 def b64(p, mime): return "data:%s;base64,%s" % (mime, base64.b64encode(open(p,'rb').read()).decode())
-img = {"wall": b64("source/donnees/wall.jpg","image/jpeg"), "stat1": b64("source/donnees/stat1.jpg","image/jpeg"), "stat2": b64("source/donnees/stat2.jpg","image/jpeg")}
-data = open("source/donnees/data.json").read()
+# le fond d'écran seulement : les photos de Lucas et tout le contenu sont dans Supabase (tiroir base_telephone)
+img = {"wall": b64("source/donnees/wall.jpg","image/jpeg")}
+# la page publique ne porte qu'un squelette vide ; le vrai contenu arrive après la connexion (socle_boot.js, sbshim.js)
+data = open("source/prod/squelette.json").read()
+assert not json.loads(data)["msgs"] and not json.loads(data)["contacts"], "le squelette doit rester vide"
 
 def sub1(s, old, new, name):
     assert s.count(old) == 1, (name, s.count(old), old[:60]); return s.replace(old, new)
@@ -24,7 +27,7 @@ files["apps3b.js"] = sub1(files["apps3b.js"], '"Import indisponible ici (il faut
 for f in ("apps3.js", "apps3b.js"):
     files[f] = sub1(files[f], '"À propos de cette démo"', '"À propos du TE4 Phone"', "about-" + f)
 
-js = (open("source/prod/sbshim.js").read() + "\n"
+js = (open("source/prod/socle_boot.js").read() + "\n" + open("source/prod/sbshim.js").read() + "\n"
       + "\n".join(files[f] for f in ["core.js","core2.js","apps1.js","apps1b.js","apps2.js","apps3.js","apps3b.js","gestures.js","init.js"])
       + "\n" + open("source/prod/prod_after.js").read()
       + "\n" + open("source/prod/base.js").read())

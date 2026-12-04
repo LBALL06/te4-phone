@@ -113,6 +113,13 @@ create table if not exists public.base_comptes (
   data       jsonb not null default '{}'::jsonb
 );
 
+-- le contenu du téléphone (contacts, groupes, messages, posts, mails…) : sorti de la page publique (étape 2a)
+create table if not exists public.base_telephone (
+  id   text primary key,                     -- contacts, msgs, ig, x, img…
+  data jsonb not null,
+  maj  timestamptz not null default now()
+);
+
 create table if not exists public.base_imports (
   id      bigserial primary key,
   quand   timestamptz not null default now(),
@@ -125,7 +132,7 @@ do $$
 declare t text;
 begin
   foreach t in array array['base_joueurs','base_classements','base_tournois','base_matchs','base_fiches',
-                           'base_archives','base_calendrier','base_comptes','base_imports'] loop
+                           'base_archives','base_calendrier','base_comptes','base_imports','base_telephone'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon', t);
     execute format('grant select, insert, update, delete on public.%I to authenticated', t);

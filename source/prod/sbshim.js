@@ -82,15 +82,33 @@ const Carnet = (() => {
     delete: async id => { await sbc.storage.from("medias").remove([id]); }
   };
 
+  /* le contenu privé du téléphone (tiroir base_telephone) : gardé dans le téléphone, rechargé s'il a changé */
+  async function syncSocle() {
+    const { data, error } = await sbc.from("base_telephone").select("id,data,maj");
+    if (error) throw error;
+    if (!data || !data.length) return "vide";
+    const ver = data.map(r => r.maj).sort().pop() + "|" + data.length;
+    if (window.__SOCLE === ver) return "ok";
+    const D = {}, IMG = {};
+    data.forEach(r => { if (r.id === "img") Object.assign(IMG, r.data); else D[r.id] = r.data; });
+    localStorage.setItem("te4p-socle", JSON.stringify({ ver, D, IMG }));
+    return window.__SOCLE ? "change" : "premier";
+  }
   async function start() {
+    let sv = null;
+    try { sv = await syncSocle(); } catch (e) { console.error(e); }
+    const auVerrou = typeof stack !== "undefined" && stack.length === 1 && stack[0].view === Lock;
+    if (sv === "premier" || (sv === "change" && auVerrou)) { Login.show("chargement"); location.reload(); return; }
     try { await loadAll(); }
     catch (e) { console.error(e); Login.show("erreur"); return; }
     listen(); ready = true; Login.hide(); resolveDb(db);
+    if (sv === "change") toast("Ton téléphone a du nouveau contenu : il s'affichera au prochain démarrage");
+    if (sv === "vide" && !window.__SOCLE) toast("Le contenu du téléphone n'est pas encore dans ta base");
   }
   function init() {
     if (!window.supabase || typeof window.supabase.createClient !== "function") { Login.show("horsligne"); return; }
     sbc = window.supabase.createClient(SB.url, SB.key, { auth: { persistSession: true, autoRefreshToken: true, storageKey: "te4p-auth" } });
-    sbc.auth.onAuthStateChange((ev, s) => { if (s && s.user) user = s.user; if (ev === "SIGNED_OUT" && ready) location.reload(); });
+    sbc.auth.onAuthStateChange((ev, s) => { if (s && s.user) user = s.user; if (ev === "SIGNED_OUT") { try { localStorage.removeItem("te4p-socle"); } catch (e) {} if (ready) location.reload(); } });
     sbc.auth.getSession().then(({ data }) => { if (data && data.session) { user = data.session.user; start(); } else Login.show(); }).catch(() => Login.show("horsligne"));
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState !== "visible" || !ready) return;
@@ -103,7 +121,7 @@ const Carnet = (() => {
     if (error) throw error;
     user = data.user; await start();
   }
-  async function signOut() { try { await sbc.auth.signOut(); } finally { location.reload(); } }
+  async function signOut() { try { localStorage.removeItem("te4p-socle"); await sbc.auth.signOut(); } finally { location.reload(); } }
   async function reload() { if (ready) await loadAll(); }
   return { init, signIn, signOut, reload, dbP, assets, client: () => sbc, email: () => (user && user.email) || "", isReady: () => ready };
 })();

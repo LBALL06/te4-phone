@@ -1,0 +1,107 @@
+{
+ "state": {
+  "date": "2027-06-01",
+  "heure": "23:50",
+  "lieu": "Paris",
+  "meteo": "18 °C · Nuit calme"
+ },
+ "contacts": [],
+ "groups": [],
+ "extra": {
+  "coord": ""
+ },
+ "msgs": [],
+ "calls": [],
+ "docs": {
+  "draft": {
+   "titre": "",
+   "sous": "",
+   "corps": []
+  },
+  "final": {
+   "titre": "",
+   "sous": "",
+   "corps": []
+  }
+ },
+ "x": {
+  "feed": [],
+  "reserve": [],
+  "trends": [],
+  "me": {
+   "h": "",
+   "nom": "",
+   "abonnes": "",
+   "abonnements": ""
+  },
+  "bios": {
+   "atptour": "",
+   "TennisTalkDaily": "",
+   "BBCSport": "",
+   "TennisMemesATP": "",
+   "stu_fraser": "",
+   "lequipe": "",
+   "UniversTennis": "",
+   "Eurosport_FR": "",
+   "TSN_Sports": "",
+   "MattCourtVision": "",
+   "TennisTV": "",
+   "TennisOOC_": "",
+   "TheTennisLetter": "",
+   "PVSportFR": "",
+   "WTA": "",
+   "TennisChannel": "",
+   "franceinfo": "",
+   "F1": "",
+   "ChampionsLeague": "",
+   "OGCNice": ""
+  },
+  "news": []
+ },
+ "ig": {
+  "feed": [],
+  "reels": [],
+  "me": {
+   "user": "",
+   "nom": "",
+   "bio": "",
+   "pubs": "",
+   "abonnes": "",
+   "abonnements": "",
+   "hl": [],
+   "posts": [],
+   "tagged": [],
+   "reposts": []
+  },
+  "dm": {
+   "principal": [],
+   "invitations": [],
+   "nInv": 2748
+  },
+  "acc": []
+ },
+ "mails": [],
+ "events": [],
+ "season": [],
+ "rank": {
+  "atp": [],
+  "race": [],
+  "wta": [],
+  "wrace": []
+ },
+ "rg": {
+  "m": [],
+  "w": []
+ },
+ "songs": [],
+ "notes": [],
+ "photos": [],
+ "places": [],
+ "tourn": [],
+ "past": {
+  "2026": [],
+  "2025": [],
+  "2024": [],
+  "2023": []
+ }
+}

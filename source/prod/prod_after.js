@@ -8,7 +8,9 @@ const Login = (() => {
     hide();
     const msg = h("div", { class: "lgmsg" });
     let box;
-    if (mode === "horsligne" || mode === "erreur") {
+    if (mode === "chargement") {
+      box = h("div", { class: "lgbox" }, h("h1", null, "TE4 Phone"), h("p", null, "Chargement de ton téléphone…"));
+    } else if (mode === "horsligne" || mode === "erreur") {
       box = h("div", { class: "lgbox" },
         h("h1", null, "TE4 Phone"),
         h("p", null, mode === "horsligne" ? "Pas de réseau : le carnet n'est pas joignable pour l'instant." : "Le carnet ne répond pas pour l'instant."),
