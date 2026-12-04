@@ -3684,6 +3684,8 @@ async function mondeCharge() {
     MONDE.x = out.filter(p => p.plateforme === "x").map(toX);
     MONDE.ig = out.filter(p => p.plateforme === "ig").map(toIg);
     MONDE.tend = out.filter(p => p.plateforme === "tendance");
+    const { data: fa } = await Carnet.client().from("base_fiches").select("data").eq("id", "abonnes").maybeSingle();
+    MONDE.ab = (fa && fa.data) || null;
     MONDE.ok = true; MONDE.at = Date.now(); MONDE.win = [de, a];
     refresh();
   } catch (e) { console.error("monde", e); }
@@ -3715,9 +3717,33 @@ function mondeNotifs() {
   myPosts = function () { return mp0().map(p => Object.assign(p, { comments: mondeReplies(p.key).map(r => [r.compte, r.texte, 0]) })); };
 })();
 
+/* les abonnés de Lucas. La courbe : fiche « abonnes » de base_fiches, écrite par Claude à chaque point d'étape
+   (data = { ig: [["AAAA-MM-JJ HH:MM", n], …], x: [...] }). Les pics : le narrateur écrit un élément « monde »
+   de plateforme « abonnes » (sujet = ig ou x, texte = le gain), qui arrive sur trois jours, surtout au début. */
+const tMin = d => Math.round(parseD(d.slice(0, 10)) / 60000) + Number(d.slice(11, 13) || 0) * 60 + Number(d.slice(14, 16) || 0);
+const parseAb = v => { const m = String(v || "").replace(/\s/g, "").match(/^([\d.,]+)([kKM]?)$/); if (!m) return null; const n = Number(m[1].replace(",", ".")); return Math.round(n * (m[2] === "M" ? 1e6 : m[2] ? 1e3 : 1)); };
+const fmtAb = n => n >= 1e6 ? (Math.floor(n / 1e5) / 10).toFixed(1).replace(".", ",").replace(",0", "") + " M" : n >= 1e4 ? (Math.floor(n / 100) / 10).toFixed(1).replace(".", ",").replace(",0", "") + " k" : String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+function abonnesN(net, depart) {
+  const t = tMin(nowD()), c = MONDE.ab && Array.isArray(MONDE.ab[net]) ? MONDE.ab[net].filter(p => p && p[0]).sort((a, b) => kD(a[0]) - kD(b[0])) : [];
+  const pics = S.dbMonde.filter(m => m.plateforme === "abonnes" && String(m.sujet || "ig").toLowerCase() === net);
+  if (!c.length && !pics.length) return null;
+  let v = parseAb(depart) || 0;
+  if (c.length) {
+    const ts = c.map(p => tMin(p[0]));
+    if (t <= ts[0]) v = c[0][1];
+    else if (t >= ts[ts.length - 1]) { const n = c.length, pente = n > 1 ? (c[n - 1][1] - c[n - 2][1]) / Math.max(1, ts[n - 1] - ts[n - 2]) : 0; v = c[n - 1][1] + pente * Math.min(t - ts[n - 1], 14 * 1440); }
+    else { let i = 0; while (ts[i + 1] < t) i++; v = c[i][1] + (c[i + 1][1] - c[i][1]) * (t - ts[i]) / (ts[i + 1] - ts[i]); }
+  }
+  for (const m of pics) {
+    const dt = t - tMin(mQuand(m)), gain = Number(String(m.texte || "").replace(/[^\d-]/g, "")) || 0;
+    if (dt > 0) v += gain * (dt >= 4320 ? 1 : 1 - Math.pow(1 - dt / 4320, 2));
+  }
+  return Math.max(0, Math.round(v));
+}
+
 /* avant chaque affichage : on pose dans les fils ce que l'horloge de la partie permet de voir */
 function mondeSync() {
-  if (!MONDE.base) MONDE.base = { feed: D.x.feed.slice(), reserve: D.x.reserve.slice(), news: D.x.news.slice(), ig: D.ig.feed.slice(), trends: D.x.trends.slice() };
+  if (!MONDE.base) MONDE.base = { feed: D.x.feed.slice(), reserve: D.x.reserve.slice(), news: D.x.news.slice(), ig: D.ig.feed.slice(), trends: D.x.trends.slice(), igAb: D.ig.me.abonnes, xAb: D.x.me.abonnes };
   const B = MONDE.base, k = kD(nowD()), k3 = kD(addDays(now().date, -JOURS_FIL) + " " + now().heure);
   const nar = S.dbMonde.filter(m => !m.reponse_a).map(m => ({ id: "nar-" + m.id, plateforme: m.plateforme || "x", quand: mQuand(m), compte: m.compte, nom: m.nom, verifie: m.verifie, sujet: m.sujet, texte: m.texte, stats: m.stats || {}, reponses: m.reponses || [], image: m.image, media: m.media }));
   const narX = nar.filter(p => p.plateforme === "x").map(toX), narIg = nar.filter(p => p.plateforme === "ig").map(toIg);
@@ -3732,9 +3758,12 @@ function mondeSync() {
   igs.sort((a, b) => kD(b.d) - kD(a.d));
   igs.forEach(p => { if (p.d) p.t = agoTxt(p.d); });
   D.ig.feed = igs;
-  /* les tendances : celles des dernières 24 heures de la partie, sinon celles de la démo */
+  const ai = abonnesN("ig", B.igAb), ax = abonnesN("x", B.xAb);
+  D.ig.me.abonnes = ai == null ? B.igAb : fmtAb(ai);
+  D.x.me.abonnes = ax == null ? B.xAb : fmtAb(ax);
+  /* les tendances : celles des dernières 24 heures de la partie (base et narrateur), sinon celles de la démo */
   const k1 = kD(addDays(now().date, -1) + " " + now().heure);
-  const tr = MONDE.tend.filter(p => kD(p.quand) <= k && kD(p.quand) >= k1).sort((a, b) => ((b.stats && b.stats.posts) || 0) - ((a.stats && a.stats.posts) || 0));
+  const tr = MONDE.tend.concat(nar.filter(p => p.plateforme === "tendance")).filter(p => kD(p.quand) <= k && kD(p.quand) >= k1).sort((a, b) => ((b.stats && b.stats.posts) || 0) - ((a.stats && a.stats.posts) || 0));
   D.x.trends = tr.length ? tr.map(p => [p.texte, (p.sujet || "Sport") + " · Tendance", (p.stats && p.stats.posts_txt) || fmtN((p.stats && p.stats.posts) || 0)]) : B.trends;
   if (MONDE.ok && MONDE.win && (now().date < addDays(MONDE.win[0], 7) || now().date > addDays(MONDE.win[1], -2)) && Date.now() - MONDE.at > 20000) mondeCharge();
 }

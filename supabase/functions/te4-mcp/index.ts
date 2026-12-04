@@ -109,9 +109,10 @@ const ECRIRE_PROPS = {
           "enum": [
             "x",
             "ig",
-            "tendance"
+            "tendance",
+            "abonnes"
           ],
-          "description": "monde : x = un post X, ig = un post ou un commentaire Instagram, tendance = une tendance X (texte = le sujet)."
+          "description": "monde : x = un post X, ig = un post ou un commentaire Instagram, tendance = une tendance X (texte = le sujet), abonnes = les abonnés de Lucas qui bougent après un grand moment (sujet = ig ou x ; texte = le gain, « +180000 », qui arrive sur trois jours à partir de date et heure)."
         },
         "compte": {
           "type": "string",
@@ -127,7 +128,7 @@ const ECRIRE_PROPS = {
         },
         "sujet": {
           "type": "string",
-          "description": "monde : tennis, foot, nba, f1, rugby, hockey, actu, culture…"
+          "description": "monde : tennis, foot, nba, f1, rugby, hockey, actu, culture… Pour abonnes : ig ou x."
         },
         "reponse_a": {
           "type": "string",
