@@ -85,8 +85,9 @@ J.nouvelleRegen = function (S, lundi) {
   const V = J.etatVivier(S), banque = ((S.C.une("wta-regens-banque") || {}).liste || []);
   const id = banque.find(x => x && x.nom && !V.utilises.includes(x.nom) && !V.regens.some(r => r.nom === x.nom));
   if (!id) return null;
-  const pot = J.regenPot(id.nom), h = J.h01("TE4-VIVIER-AGE|" + id.nom);
-  const age = pot <= 20 ? (h < 0.6 ? 16 + Math.floor(h * 3.4) : 18) : 18 + Math.floor(h * 3);
+  // une identité peut déjà porter son potentiel et son âge (décidés au feedback) ; sinon, le code les tire
+  const pot = +id.pot || J.regenPot(id.nom), h = J.h01("TE4-VIVIER-AGE|" + id.nom);
+  const age = +id.age || (pot <= 20 ? (h < 0.6 ? 16 + Math.floor(h * 3.4) : 18) : 18 + Math.floor(h * 3));
   const rg = { nom: id.nom, pays: id.pays || null, style: id.style || null, age, entree: lundi, pot, rangDepart: Math.round(450 + 200 * J.h01("TE4-VIVIER-DEP|" + id.nom)) };
   V.regens.push(rg); V.utilises.push(id.nom); V.change = true;
   return rg;

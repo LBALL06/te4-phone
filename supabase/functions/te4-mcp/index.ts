@@ -927,6 +927,7 @@ J.brief = function (C) {
   const relire = ar.filter(a => (a.data.sorte || "relire") === "relire"), suspens = ar.filter(a => a.data.sorte === "suspens");
   // le match de la compagne qu'aucun outil n'a joué : le serveur l'a joué hier soir pour que le tableau avance ; c'est le résultat officiel
   for (const s of C.wtaSecours || []) { L.push(""); L.push(`LE MATCH ${J.de(String((C.noms && C.noms.partenaireCourt) || "ta compagne")).toUpperCase()} DU ${J.dateLongue(s.date).toUpperCase()} (${s.tournoi}, ${s.tour}) n'a pas été joué avec son outil : le serveur l'a joué. ${s.vainqueur} bat ${s.vainqueur === s.a ? s.b : s.a} ${s.score}. C'est le résultat officiel (base, téléphone) ; si le chat a raconté autre chose, signale-le en hors-jeu.`); }
+  if ((C.retraitesWTA || []).length) { L.push(""); L.push(`FIN DE SAISON WTA : ${C.retraitesWTA.join(", ")} arrête${C.retraitesWTA.length > 1 ? "nt" : ""} sa carrière (à annoncer dans les jours qui viennent : un message sur ses réseaux, un communiqué, une dernière apparition ; jamais une raison inventée qui toucherait sa vie privée).`); }
   if ((C.nouvellesTop75 || []).length) { L.push(""); L.push(`DANS LE TOP 75 WTA, SANS FICHE DE PERSONNALITÉ (classement du jour) : ${C.nouvellesTop75.map(l => `${l.nom} (${l.rang}e)`).join(", ")} : seulement leur image publique et leur jeu, rien d'inventé sur leur vie (Claude écrit leur fiche).`); }
   if (relire.length) { L.push(""); L.push("À RELIRE CE MATIN :"); for (const a of relire) L.push("- " + a.texte); }
   if (J.reglesDuJour) { const rs = J.reglesDuJour(C, ctx); if (rs.length) { L.push(""); L.push(`LES SOURCES QUI SERVENT AUJOURD'HUI (le texte exact : outil regles) : ${rs.join(" ; ")}.`); } }
@@ -1348,7 +1349,7 @@ J.nouvelleJournee = async function (code, args, rpc) {
   const vedettes = new Set([noms.joueur, noms.partenaire].filter(Boolean));
   const rangDe = {}; for (const j of (X.classementATP || []).concat(X.classementWTA || [])) rangDe[J.norm(j.nom)] = j.rang;
   const paysTournoi = /Paris|Monaco|Lyon|Metz/i.test(ville) ? "France" : null;
-  const fichesOut = [], actuOut = [], matchsOut = [], programmeTexte = [], classementsOut = [], wtaSecours = [], nouvellesTop75 = [];
+  const fichesOut = [], actuOut = [], matchsOut = [], programmeTexte = [], classementsOut = [], wtaSecours = [], nouvellesTop75 = [], retraitesWTA = [];
   let odjDemainTexte = "";
   const tournoisEnCours = [], blessures = [];
 
@@ -1417,6 +1418,7 @@ J.nouvelleJournee = async function (code, args, rpc) {
     const o = J.finirWTA(S);
     fichesOut.push(...o.fiches); matchsOut.push(...o.matchs); for (const bl of o.blessures) blessures.push(bl); classementsOut.push(...o.classements);
     wtaSecours.push(...(o.secours || []));
+    retraitesWTA.push(...(o.retraites || []));
     // une joueuse qui entre dans le top 75 sans fiche de personnalité : une note pour Claude (il l'écrit), et une ligne dans le brief
     const avecFiche = new Set((X.personnalites || []).map(n => J.slug(n)));
     for (const l of o.classements.filter(l => l.type === "technique" && l.rang <= 75 && l.nom !== noms.partenaire && !avecFiche.has(J.slug(l.nom)))) {
@@ -1457,7 +1459,7 @@ J.nouvelleJournee = async function (code, args, rpc) {
     exclusCircuit: [noms.joueur, noms.partenaire].concat((une("cercles") || { joueurs: [] }).joueurs.filter(j => j.cercle === "proche").map(j => j.nom)).filter(Boolean),
     exclusSite: [noms.joueur].filter(Boolean),
     matchsRecents: matchsPasses.filter(m => !journees.some(j => (j.remarquables || []).includes(m.id))).sort((a, b) => (b.ordre || 0) - (a.ordre || 0)).slice(0, 24),
-    aFaireTE4: par("a-faire-te4").map(f => f.data), programmeTexte, odjDemainTexte, joueurIci, wtaSecours, nouvellesTop75
+    aFaireTE4: par("a-faire-te4").map(f => f.data), programmeTexte, odjDemainTexte, joueurIci, wtaSecours, nouvellesTop75, retraitesWTA
   };
   const b = J.brief(C);
   // les nouvelles du circuit apparaissent dans le téléphone, dans la journée
@@ -2157,8 +2159,9 @@ J.nouvelleRegen = function (S, lundi) {
   const V = J.etatVivier(S), banque = ((S.C.une("wta-regens-banque") || {}).liste || []);
   const id = banque.find(x => x && x.nom && !V.utilises.includes(x.nom) && !V.regens.some(r => r.nom === x.nom));
   if (!id) return null;
-  const pot = J.regenPot(id.nom), h = J.h01("TE4-VIVIER-AGE|" + id.nom);
-  const age = pot <= 20 ? (h < 0.6 ? 16 + Math.floor(h * 3.4) : 18) : 18 + Math.floor(h * 3);
+  // une identité peut déjà porter son potentiel et son âge (décidés au feedback) ; sinon, le code les tire
+  const pot = +id.pot || J.regenPot(id.nom), h = J.h01("TE4-VIVIER-AGE|" + id.nom);
+  const age = +id.age || (pot <= 20 ? (h < 0.6 ? 16 + Math.floor(h * 3.4) : 18) : 18 + Math.floor(h * 3));
   const rg = { nom: id.nom, pays: id.pays || null, style: id.style || null, age, entree: lundi, pot, rangDepart: Math.round(450 + 200 * J.h01("TE4-VIVIER-DEP|" + id.nom)) };
   V.regens.push(rg); V.utilises.push(id.nom); V.change = true;
   return rg;
