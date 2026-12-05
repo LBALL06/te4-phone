@@ -96,11 +96,12 @@ J.addDays = (date, n) => { const d = new Date(date + "T12:00:00Z"); d.setUTCDate
 J.mois = date => +date.slice(5, 7);
 
 // l'écart à la normale suit les jours (une chaleur dure plusieurs jours), le même pour toute une région
+J.ECART_REGION = { "europe-ouest": 1, "europe-centre": 1.1, "europe-centre-est": 1.15, "mediterranee": 0.8, "desert": 0.5, "humide": 0.6, "humide-asie": 0.6, "australie": 1.2 };
 J.anomalie = function (region, date) {
-  let a = 0;
+  let a = 0; const f = J.ECART_REGION[region] || 1;
   for (let k = 40; k >= 0; k--) {
     const d = J.addDays(date, -k);
-    a = 0.75 * a + J.PyRandom(`TE4-METEO|${region}|${d}`).gauss(0, 2.4);
+    a = 0.75 * a + J.PyRandom(`TE4-METEO|${region}|${d}`).gauss(0, 2.4 * f);
   }
   return a;
 };
@@ -110,12 +111,21 @@ J.VENTEUX = ["Indian Wells", "Miami", "Monte-Carlo", "Monaco", "Madrid", "Eastbo
 // la météo du jour : texte pour le téléphone (« 24 °C · Ensoleillé ») et détail pour le narrateur
 J.meteoDuJour = function (date, ville, opts) {
   opts = opts || {};
+  // ce que la partie a déjà fixé (une canicule décidée, une journée racontée) prime sur le modèle
+  const canon = opts.canon && opts.canon[date];
+  if (canon && canon.texte) {
+    const t0 = J.tirageUE(date, ville, J.mPluie(ville, J.mois(date)));
+    return { ville, zone: J.zoneDe(ville), tmax: canon.tmax || null, canicule: !!canon.canicule, ciel: canon.ciel || canon.texte, pluie: !!canon.pluie,
+      intensite: canon.intensite || null, moment: canon.moment || null, tirage: { cle: t0.cle, m: t0.m, x: t0.intensite }, texte: canon.texte, canon: true };
+  }
+  if (canon && canon.canicule) opts = Object.assign({}, opts, { canicule: true });
   const zone = J.zoneDe(ville), mois = J.mois(date), m = J.mPluie(ville, mois);
   const t = J.tirageUE(date, ville, m);
   const reg = J.REGION[zone] + (zone === "continent" && /Moscou|Astana|Almaty/.test(ville) ? "-est" : "") + (zone === "humide" && /Pékin|Shanghai|Wuhan|Tokyo|Chengdu|Zhuhai|Ningbo|Osaka|Guangzhou|Hong Kong|Séoul|Singapour|Manille/.test(ville) ? "-asie" : "");
   const n = J.normale(ville, date), an = J.anomalie(reg, date), an1 = J.anomalie(reg, J.addDays(date, -1)), an2 = J.anomalie(reg, J.addDays(date, -2));
   let tmax = Math.round(n.tmax + an);
   const canicule = !!opts.canicule || (an >= 5.5 && an1 >= 5.5 && an2 >= 5.5 && n.tmax >= 20);
+  if (canicule && tmax < n.tmax + 8) tmax = Math.round(n.tmax + 8 + Math.abs(an) * 0.4);
   const r = J.PyRandom(`TE4-CIEL|${date}|${ville}`);
   let ciel, intensite = null, moment = null;
   if (t.pluie) {
@@ -161,6 +171,12 @@ J.choisirPiste = function (date, taille, pistes, historique, contexte) {
   const partNeg = tons.length ? tons.filter(t => t === "negatif").length / tons.length : 0.4;
   const veutNeg = r.random() < (partNeg < 0.4 ? 0.6 : 0.25);
   let pool = c.filter(p => veutNeg ? p.ton === "negatif" : p.ton !== "negatif");
+  if (!veutNeg) {
+    // autant de positif, de drôle et de neutre que de négatif : parmi les autres, un ton tiré au sort
+    const x = r.random(), ton = x < 0.38 ? "positif" : x < 0.62 ? "drole" : "neutre";
+    const t = pool.filter(p => p.ton === ton);
+    if (t.length) pool = t;
+  }
   if (!pool.length) pool = c;
   // les pistes du lieu du jour d'abord (une piste « partout » reste possible)
   const precis = pool.filter(p => !p.lieux.includes("partout"));
