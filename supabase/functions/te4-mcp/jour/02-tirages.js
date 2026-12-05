@@ -106,6 +106,7 @@ J.anomalie = function (region, date) {
   return a;
 };
 J.REGION = { ocean: "europe-ouest", med: "mediterranee", continent: "europe-centre", desert: "desert", humide: "humide", australie: "australie" };
+J.COTIERES = ["Eastbourne", "Majorque", "Monaco", "Monte-Carlo", "Antibes", "Juan", "Nice", "Bonifacio", "Brighton", "Saint-Tropez"];
 J.VENTEUX = ["Indian Wells", "Miami", "Monte-Carlo", "Monaco", "Madrid", "Eastbourne", "Majorque", "Doha"];
 
 // la météo du jour : texte pour le téléphone (« 24 °C · Ensoleillé ») et détail pour le narrateur
@@ -123,7 +124,10 @@ J.meteoDuJour = function (date, ville, opts) {
   const t = J.tirageUE(date, ville, m);
   const reg = J.REGION[zone] + (zone === "continent" && /Moscou|Astana|Almaty/.test(ville) ? "-est" : "") + (zone === "humide" && /Pékin|Shanghai|Wuhan|Tokyo|Chengdu|Zhuhai|Ningbo|Osaka|Guangzhou|Hong Kong|Séoul|Singapour|Manille/.test(ville) ? "-asie" : "");
   const n = J.normale(ville, date), an = J.anomalie(reg, date), an1 = J.anomalie(reg, J.addDays(date, -1)), an2 = J.anomalie(reg, J.addDays(date, -2));
-  let tmax = Math.round(n.tmax + an);
+  // le bord de mer amortit les écarts ; chaque ville a aussi sa petite variation du jour (deux jours de suite ne se ressemblent jamais tout à fait)
+  const cote = J.COTIERES.some(v => ville.includes(v)) ? 0.7 : 1;
+  const local = J.PyRandom(`TE4-METEO-LOCAL|${ville}|${date}`).gauss(0, 1.1);
+  let tmax = Math.round(n.tmax + an * cote + local);
   const canicule = !!opts.canicule || (an >= 5.5 && an1 >= 5.5 && an2 >= 5.5 && n.tmax >= 20);
   if (canicule && tmax < n.tmax + 8) tmax = Math.round(n.tmax + 8 + Math.abs(an) * 0.4);
   const r = J.PyRandom(`TE4-CIEL|${date}|${ville}`);

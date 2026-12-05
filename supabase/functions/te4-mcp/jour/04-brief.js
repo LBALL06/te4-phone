@@ -88,7 +88,7 @@ J.aCroiser = function (C, site) {
 // ---------- la salle de presse du jour ----------
 J.salleDePresse = function (C, ctx) {
   const js = (C.journalistes || []).filter(j => !j.data || j.data.actif !== false);
-  if (ctx.contexte !== "tournoi" || !js.length) return null;
+  if (ctx.contexte !== "tournoi" || !js.length || C.joueurIci === false) return null;
   const semaine = (C.presseHistorique || []).filter(h => h.date < C.date && J.joursEntre(h.date, C.date) < 7);
   const compte = new Map(); for (const h of semaine) for (const n of h.noms) compte.set(n, (compte.get(n) || 0) + 1);
   const pays = (C.tournoisEnCours && C.tournoisEnCours[0] && C.tournoisEnCours[0].pays) || "";

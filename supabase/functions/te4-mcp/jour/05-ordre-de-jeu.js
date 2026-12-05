@@ -118,6 +118,8 @@ J.ordreDeJeu = function (tournoiId, date, matchs, opts) {
   const score = m => (m.vedette ? 1000 : 0) + (m.local ? 40 : 0) + 200 / Math.min(m.rangA || 300, m.rangB || 300) + 100 / Math.max(m.rangA || 300, m.rangB || 300) + ({ F: 300, SF: 200, QF: 100, R4: 40 }[m.tour] || 0);
   const tries = matchs.slice().sort((x, y) => score(y) - score(x));
   const grille = C.map(c => ({ court: c.nom, debut: c.debut, nuit: null, matchs: [] }));
+  // ce qui ne tient pas sur les courts nommés part sur les courts annexes (jamais plus de matchs qu'un court n'en peut)
+  const annexes = { court: "Courts annexes", debut: "11:00", nuit: null, matchs: [], annexe: true };
   const r = J.PyRandom(`TE4-ODJ|${tournoiId}|${date}`);
   // la session de nuit : le plus gros match du joueur ATP (souvent celui du joueur), pas celui de la compagne s'ils jouent le même jour
   if (nuit && tries.length >= 2 && tries.some(m => m.circuit === "ATP")) {
@@ -137,7 +139,10 @@ J.ordreDeJeu = function (tournoiId, date, matchs, opts) {
       if (m.vedette && grille.some((g, gi) => gi !== c && g.matchs.length === grille[c].matchs.length && g.matchs.some(x => x.vedette))) continue;
       grille[c].matchs.push(m); mis = true;
     }
-    if (!mis) { const c = grille.reduce((b, g, i) => g.matchs.length < grille[b].matchs.length ? i : b, 0); grille[c].matchs.push(m); }
+    if (!mis) {
+      const c = grille.findIndex((g, i) => g.matchs.length < C[i].places);
+      if (c >= 0 && (m.vedette || !annexes.matchs.length && tries.length <= C.reduce((s, x) => s + x.places, 0))) grille[c].matchs.push(m); else annexes.matchs.push(m);
+    }
   }
   // la vedette ouvre rarement la journée : deuxième ou troisième match de son court
   for (const g of grille) {
@@ -145,7 +150,9 @@ J.ordreDeJeu = function (tournoiId, date, matchs, opts) {
     if (k === 0 && g.matchs.length >= 2) { const to = Math.min(g.matchs.length - 1, r.choice([1, 1, 2])); const [v] = g.matchs.splice(0, 1); g.matchs.splice(to, 0, v); }
   }
   // les heures : « pas avant » pour la première rotation, puis « suivi de » ; une heure estimée garde la suite cohérente
+  if (annexes.matchs.length) grille.push(annexes);
   for (const g of grille) {
+    if (g.annexe) { g.matchs.forEach((m, k) => { m.debutEstime = J.hm(J.mn(g.debut) + Math.floor(k / 8) * 120); }); continue; }
     let t = J.mn(g.debut);
     if (g.matchs.some(m => m.pasAvant)) g.matchs.sort((x, y) => (x.pasAvant ? J.mn(x.pasAvant) : 0) - (y.pasAvant ? J.mn(y.pasAvant) : 0));
     g.matchs.forEach((m, k) => {
@@ -158,11 +165,12 @@ J.ordreDeJeu = function (tournoiId, date, matchs, opts) {
   return { tournoi: tournoiId, date, publie: J.addDays(date, -1) + " 14:00", grille };
 };
 J.odjTexte = function (odj, noms) {
-  const L = [];
+  const L = [], aff = m => m.a === "à déterminer" && m.b === "à déterminer" ? "affiche à venir" : `${m.a} – ${m.b}`;
   for (const g of odj.grille) {
     if (!g.matchs.length && !g.nuit) continue;
-    const ms = g.matchs.map((m, k) => `${k === 0 ? (m.pasAvant || g.debut) : m.pasAvant ? "pas avant " + m.pasAvant : "suivi de"} — ${m.a} – ${m.b} (${m.circuit} ${m.tour})`);
-    if (g.nuit) ms.push(`session de nuit, pas avant ${g.nuit.pasAvant} — ${g.nuit.a} – ${g.nuit.b} (${g.nuit.circuit} ${g.nuit.tour})`);
+    if (g.annexe) { const v = g.matchs.filter(m => m.vedette); L.push(`Courts annexes : ${g.matchs.length} match${g.matchs.length > 1 ? "s" : ""}${v.length ? " (dont " + v.map(m => `${aff(m)} (${m.circuit} ${m.tour})`).join(", ") + ")" : ""}`); continue; }
+    const ms = g.matchs.map((m, k) => `${k === 0 ? (m.pasAvant || g.debut) : m.pasAvant ? "pas avant " + m.pasAvant : "suivi de"} — ${aff(m)} (${m.circuit} ${m.tour})`);
+    if (g.nuit) ms.push(`session de nuit, pas avant ${g.nuit.pasAvant} — ${aff(g.nuit)} (${g.nuit.circuit} ${g.nuit.tour})`);
     L.push(`${g.court} : ${ms.join(" ; ")}`);
   }
   return L.join("\n");
