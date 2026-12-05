@@ -353,6 +353,11 @@ function xFind(k) {
 function xMe() { const d = docGet(XD); return { h: D.x.me.h, nom: d.nom || D.x.me.nom, bio: d.bio || "", abonnes: D.x.me.abonnes, abonnements: String(Number(D.x.me.abonnements) + Object.keys(d.follows || {}).length) }; }
 function xAv(handle, size) { const a = avatar(handle, size, handle); if (handle === D.x.me.h) { a.textContent = "B"; a.style.background = "#3a3f47"; } return a; }
 function xAgo(hm) { const [a, b] = hm.split(":").map(Number); const n = now(); const d = n.date === "2027-06-01" ? (Number(n.heure.slice(0, 2)) * 60 + Number(n.heure.slice(3))) - (a * 60 + b) : 9999; return d < 0 ? hm : d < 60 ? d + " min" : d < 1440 ? Math.floor(d / 60) + " h" : "1 juin"; }
+/* Recherche › Sport / Actualités : les posts des autres visibles à l'heure de la partie (démo, base, narrateur), du plus récent au plus ancien */
+function xRecents(f, n) {
+  const k = t => (typeof kD === "function" && typeof demoD === "function") ? kD(t.d || demoD(t)) : 0, seen = new Set();
+  return xAll().filter(t => f(t) && !seen.has(xkey(t)) && seen.add(xkey(t))).sort((a, b) => k(b) - k(a)).slice(0, n);
+}
 function xAll() { return D.x.reserve.slice(0, XS.shown).reverse().concat(D.x.feed).concat(D.x.news); }
 function xMedia(m) {
   if (!m) return null;
@@ -419,8 +424,8 @@ function XMain(tab, top) {
         let content;
         if (et === "pourvous") content = [h("div", { style: "font-size:20px;font-weight:800;padding:14px 16px 4px" }, "Tendances — France"), ...T.slice(0, 6).map(trendRow), h("div", { style: "font-size:20px;font-weight:800;padding:14px 16px 4px" }, "Actualités"), ...D.x.news.slice(0, 3).map(t => tweetEl(t))];
         else if (et === "tendances") content = T.map(trendRow);
-        else if (et === "actu") content = [...T.filter(t => /Politique/.test(t[1])).map(trendRow), ...D.x.news.filter(t => t.cat === "actu").map(t => tweetEl(t))];
-        else if (et === "sport") content = [...D.x.news.filter(t => t.cat === "sport").map(t => tweetEl(t)), ...T.filter(t => /Tennis|Football|Formule|Roland/.test(t[1])).map(trendRow)];
+        else if (et === "actu") content = [...T.filter(t => /Politique|Actualit/.test(t[1])).map(trendRow), ...xRecents(t => t.cat === "actu", 20).map(t => tweetEl(t))];
+        else if (et === "sport") content = [...xRecents(t => t.cat && t.cat !== "actu" && t.cat !== "culture", 30).map(t => tweetEl(t)), ...T.filter(t => /Tennis|Football|Formule|Roland/.test(t[1])).map(trendRow)];
         else content = [h("div", { class: "mute", style: "padding:40px 24px;text-align:center" }, "Rien en divertissement pour l'instant dans ta partie (le Festival de Cannes s'est fini le 22 mai).")];
         box.replaceChildren(tabs, ...content); return;
       }
