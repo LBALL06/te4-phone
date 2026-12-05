@@ -1,0 +1,232 @@
+// TE4 2.0 — étape 3 : programme des tournois, tableaux, ordre de jeu, et la simulation WTA du jour.
+// Les dates viennent du PROGRAMME DÉTAILLÉ du CALENDRIER (2027) ; le reste suit TENNIS_ET_MONDE § 11.
+const J = globalThis.__TE4J;
+
+// ---------- 1. Les programmes (2027) : tour -> jours ----------
+const P = (o) => o;
+J.PROGRAMMES = {
+  "roland-garros": P({ ATP: { R1: ["2027-05-23", "2027-05-25"], R2: ["2027-05-26", "2027-05-27"], R3: ["2027-05-28", "2027-05-29"], R4: ["2027-05-30", "2027-05-31"], QF: ["2027-06-01", "2027-06-02"], SF: ["2027-06-04"], F: ["2027-06-06"] },
+    WTA: { R1: ["2027-05-23", "2027-05-25"], R2: ["2027-05-26", "2027-05-27"], R3: ["2027-05-28", "2027-05-29"], R4: ["2027-05-30", "2027-05-31"], QF: ["2027-06-01", "2027-06-02"], SF: ["2027-06-03"], F: ["2027-06-05"] },
+    heures: { SF: { ATP: ["14:30", "19:00"], WTA: ["15:00"] }, F: { ATP: ["15:00"], WTA: ["15:00"] } }, nuitJusquA: "2027-06-02" }),
+  "wimbledon": P({ ATP: { R1: ["2027-06-28", "2027-06-29"], R2: ["2027-06-30", "2027-07-01"], R3: ["2027-07-02", "2027-07-03"], R4: ["2027-07-04", "2027-07-05"], QF: ["2027-07-06", "2027-07-07"], SF: ["2027-07-09"], F: ["2027-07-11"] },
+    WTA: { R1: ["2027-06-28", "2027-06-29"], R2: ["2027-06-30", "2027-07-01"], R3: ["2027-07-02", "2027-07-03"], R4: ["2027-07-04", "2027-07-05"], QF: ["2027-07-06", "2027-07-07"], SF: ["2027-07-08"], F: ["2027-07-10"] } }),
+  "montreal": P({ ATP: { R1: ["2027-08-01", "2027-08-04"], R2: ["2027-08-03", "2027-08-04"], R3: ["2027-08-05", "2027-08-06"], R4: ["2027-08-07", "2027-08-08"], QF: ["2027-08-09", "2027-08-10"], SF: ["2027-08-11"], F: ["2027-08-12"] },
+    WTA: { R1: ["2027-08-01", "2027-08-02"], R2: ["2027-08-03", "2027-08-04"], R3: ["2027-08-05", "2027-08-06"], R4: ["2027-08-07", "2027-08-08"], QF: ["2027-08-09", "2027-08-10"], SF: ["2027-08-11"], F: ["2027-08-12"] } }),
+  "cincinnati": P({ ATP: { R1: ["2027-08-12", "2027-08-14"], R2: ["2027-08-14", "2027-08-15"], R3: ["2027-08-16", "2027-08-17"], R4: ["2027-08-18"], QF: ["2027-08-19", "2027-08-20"], SF: ["2027-08-21"], F: ["2027-08-22"] },
+    WTA: { R1: ["2027-08-12", "2027-08-14"], R2: ["2027-08-14", "2027-08-15"], R3: ["2027-08-16", "2027-08-17"], R4: ["2027-08-18"], QF: ["2027-08-19", "2027-08-20"], SF: ["2027-08-21"], F: ["2027-08-22"] } }),
+  "us-open": P({ ATP: { R1: ["2027-08-29", "2027-08-31"], R2: ["2027-09-01", "2027-09-02"], R3: ["2027-09-03", "2027-09-04"], R4: ["2027-09-05", "2027-09-06"], QF: ["2027-09-07", "2027-09-08"], SF: ["2027-09-10"], F: ["2027-09-12"] },
+    WTA: { R1: ["2027-08-29", "2027-08-31"], R2: ["2027-09-01", "2027-09-02"], R3: ["2027-09-03", "2027-09-04"], R4: ["2027-09-05", "2027-09-06"], QF: ["2027-09-07", "2027-09-08"], SF: ["2027-09-09"], F: ["2027-09-11"] } })
+};
+J.cleProgramme = id => { const s = J.norm(id); return Object.keys(J.PROGRAMMES).find(k => s.includes(k)) || null; };
+
+// ---------- 2. Les courts (les vrais noms seulement quand on les connaît ; sinon des noms simples) ----------
+J.COURTS = {
+  "roland-garros": { courts: [{ nom: "Philippe-Chatrier", toit: true, debut: "11:00", nuit: "20:15", places: 3 }, { nom: "Suzanne-Lenglen", toit: true, debut: "11:00", places: 4 }, { nom: "Simonne-Mathieu", debut: "11:00", places: 4 }, { nom: "Court 14", debut: "11:00", places: 4 }, { nom: "Court 7", debut: "11:00", places: 4 }, { nom: "Court 6", debut: "11:00", places: 4 }] },
+  "wimbledon": { courts: [{ nom: "Centre Court", toit: true, debut: "13:30", places: 3 }, { nom: "No.1 Court", toit: true, debut: "13:00", places: 3 }, { nom: "No.2 Court", debut: "11:00", places: 4 }, { nom: "No.3 Court", debut: "11:00", places: 4 }, { nom: "Court 12", debut: "11:00", places: 4 }, { nom: "Court 18", debut: "11:00", places: 4 }] },
+  "us-open": { courts: [{ nom: "Arthur Ashe Stadium", toit: true, debut: "12:00", nuit: "19:00", places: 2 }, { nom: "Louis Armstrong Stadium", toit: true, debut: "11:00", nuit: "19:00", places: 3 }, { nom: "Grandstand", debut: "11:00", places: 4 }, { nom: "Court 17", debut: "11:00", places: 4 }, { nom: "Court 5", debut: "11:00", places: 4 }] },
+  "defaut": { courts: [{ nom: "Court central", debut: "11:00", nuit: "19:00", places: 3 }, { nom: "Court 1", debut: "11:00", places: 4 }, { nom: "Court 2", debut: "11:00", places: 4 }, { nom: "Court 3", debut: "11:00", places: 4 }] }
+};
+J.courtsDe = id => J.COURTS[J.cleProgramme(id) || ""] || J.COURTS.defaut;
+
+// ---------- 3. Les tours d'un tableau ----------
+J.toursDe = taille => { const n = Math.round(Math.log2(taille)); return Array.from({ length: n }, (_, i) => i === n - 1 ? "F" : i === n - 2 ? "SF" : i === n - 3 ? "QF" : "R" + (i + 1)); };
+J.TOUR_BASE = { T1: "R1", T2: "R2", T3: "R3", "8e": "R4", QF: "QF", SF: "SF", F: "F", R1: "R1", R2: "R2", R3: "R3", R4: "R4" };
+// le système fixe d'une semaine (T&M § 11) : la finale le dimanche, les demies le samedi, les quarts le vendredi, le reste du lundi au jeudi
+J.programmeSemaine = function (lundi, taille) {
+  const tours = J.toursDe(taille), out = {};
+  const fin = { F: [6], SF: [5], QF: [4] };
+  const avant = tours.filter(t => !fin[t]);
+  const jours = avant.length === 1 ? [[0, 1, 2]] : avant.length === 2 ? [[0, 1], [2, 3]] : avant.length === 3 ? [[0, 1], [2], [3]] : avant.map((_, i) => [Math.min(i, 3)]);
+  avant.forEach((t, i) => { out[t] = jours[i].map(k => J.addDays(lundi, k)); });
+  for (const t of ["QF", "SF", "F"]) if (tours.includes(t)) out[t] = fin[t].map(k => J.addDays(lundi, k));
+  return out;
+};
+J.programmeDe = function (tournoi, circuit) {
+  const k = J.cleProgramme(tournoi.id || tournoi.nom || "");
+  if (k && J.PROGRAMMES[k][circuit]) return J.PROGRAMMES[k][circuit];
+  return J.programmeSemaine(tournoi.date_debut, tournoi.taille || 32);
+};
+J.toursDuJour = function (prog, date) {
+  const out = [];
+  for (const [tour, jours] of Object.entries(prog)) {
+    const deb = jours[0], fin = jours[jours.length - 1];
+    if (date >= deb && date <= fin) {
+      const n = J.joursEntre(deb, fin) + 1, k = J.joursEntre(deb, date);
+      out.push({ tour, partie: k, nbJours: n });
+    }
+  }
+  return out;
+};
+
+// ---------- 4. Les matchs d'un tour, depuis un tableau ----------
+// tableau = { taille, slots:[nom|"BYE"|null], resultats:{ "R2-3": { vainqueur, score, ... } } }
+J.joueursDuTour = function (tab, tour) {
+  const tours = J.toursDe(tab.taille), k = tours.indexOf(tour);
+  let ent = tab.slots.slice();
+  for (let r = 0; r < k; r++) {
+    const t = tours[r], next = [];
+    for (let i = 0; i < ent.length / 2; i++) {
+      const a = ent[2 * i], b = ent[2 * i + 1], res = tab.resultats[`${t}-${i}`];
+      next.push(a === "BYE" ? b : b === "BYE" ? a : res ? res.vainqueur : null);
+    }
+    ent = next;
+  }
+  const m = [];
+  for (let i = 0; i < ent.length / 2; i++) {
+    const a = ent[2 * i], b = ent[2 * i + 1];
+    if (a === "BYE" || b === "BYE") continue;
+    m.push({ tour, i, a, b, aLabel: a || "à déterminer", bLabel: b || "à déterminer", res: tab.resultats[`${tour}-${i}`] || null });
+  }
+  return m;
+};
+// en Grand Chelem, la moitié haute joue le premier jour du tour, la moitié basse le lendemain
+J.matchsDuJour = function (tab, prog, date) {
+  const out = [];
+  for (const { tour, partie, nbJours } of J.toursDuJour(prog, date)) {
+    const ms = J.joueursDuTour(tab, tour), n = ms.length;
+    if (nbJours === 1 || n <= 1) out.push(...ms);
+    else { const par = Math.ceil(n / nbJours); out.push(...ms.slice(partie * par, (partie + 1) * par)); }
+  }
+  return out;
+};
+// un tableau ATP de la base (ordre = position dans tout le tableau, tours T1, T2… ou R1…)
+J.tableauDepuisBase = function (taille, matchs) {
+  const tours = J.toursDe(taille), slots = new Array(taille).fill(null), res = {};
+  const off = []; let o = 0; for (const t of tours) { off.push(o); o += taille / Math.pow(2, tours.indexOf(t) + 1); }
+  for (const m of matchs) {
+    const t = J.TOUR_BASE[m.tour] || m.tour, k = tours.indexOf(t); if (k < 0 || m.ordre == null) continue;
+    const i = m.ordre - off[k]; if (i < 0) continue;
+    res[`${t}-${i}`] = { vainqueur: m.vainqueur, score: m.score, id: m.id };
+    if (k === 0) { slots[2 * i] = m.joueur_a; slots[2 * i + 1] = m.joueur_b; }
+  }
+  return { taille, slots, resultats: res };
+};
+
+// ---------- 5. L'ordre de jeu ----------
+J.dureeEstimee = (circuit, tour, gc) => circuit === "ATP" ? (gc ? 165 : 105) : 105;
+J.hm = m => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+J.mn = h => { const [a, b] = h.split(":").map(Number); return a * 60 + b; };
+// matchs = [{ circuit, tour, a, b, i, rangA, rangB, vedette }] ; vedette : le joueur et sa compagne passent d'abord
+J.ordreDeJeu = function (tournoiId, date, matchs, opts) {
+  opts = opts || {};
+  const C = J.courtsDe(tournoiId).courts, prog = J.PROGRAMMES[J.cleProgramme(tournoiId) || ""] || {};
+  const gc = !!J.cleProgramme(tournoiId) && ["roland-garros", "wimbledon", "us-open"].includes(J.cleProgramme(tournoiId));
+  const nuit = C[0].nuit && (!prog.nuitJusquA || date <= prog.nuitJusquA);
+  const score = m => (m.vedette ? 1000 : 0) + (m.local ? 40 : 0) + 200 / Math.min(m.rangA || 300, m.rangB || 300) + 100 / Math.max(m.rangA || 300, m.rangB || 300) + ({ F: 300, SF: 200, QF: 100, R4: 40 }[m.tour] || 0);
+  const tries = matchs.slice().sort((x, y) => score(y) - score(x));
+  const grille = C.map(c => ({ court: c.nom, debut: c.debut, nuit: null, matchs: [] }));
+  const r = J.PyRandom(`TE4-ODJ|${tournoiId}|${date}`);
+  // la session de nuit : le plus gros match du joueur ATP (souvent celui du joueur), pas celui de la compagne s'ils jouent le même jour
+  if (nuit && tries.length >= 2 && tries.some(m => m.circuit === "ATP")) {
+    const k = tries.findIndex(m => m.circuit === "ATP" && (m.vedette || !tries.some(x => x.vedette && x.circuit === "ATP")));
+    if (k >= 0 && (opts.nuitPour ? tries[k].vedette : true)) { grille[0].nuit = Object.assign({ pasAvant: C[0].nuit }, tries[k]); tries.splice(k, 1); }
+  }
+  // les heures fixées par le programme (demies, finales) ; peu de matchs : on remplit d'abord les grands courts, sans tout mettre sur un seul
+  const heures = (prog.heures || {});
+  const nbCourts = Math.min(C.length, Math.max(2, Math.ceil(tries.length / 3))), cap = Math.ceil(tries.length / nbCourts);
+  for (const m of tries) {
+    const fixe = heures[m.tour] && heures[m.tour][m.circuit];
+    if (fixe) { const pris = grille[0].matchs.filter(x => x.circuit === m.circuit && x.tour === m.tour).length; grille[0].matchs.push(Object.assign({ pasAvant: fixe[Math.min(pris, fixe.length - 1)] }, m)); continue; }
+    // le meilleur court libre, en évitant que le joueur et sa compagne jouent en même temps
+    let mis = false;
+    for (let c = 0; c < C.length && !mis; c++) {
+      if (grille[c].matchs.length >= Math.min(C[c].places, Math.max(cap, 1)) || c >= nbCourts) continue;
+      if (m.vedette && grille.some((g, gi) => gi !== c && g.matchs.length === grille[c].matchs.length && g.matchs.some(x => x.vedette))) continue;
+      grille[c].matchs.push(m); mis = true;
+    }
+    if (!mis) { const c = grille.reduce((b, g, i) => g.matchs.length < grille[b].matchs.length ? i : b, 0); grille[c].matchs.push(m); }
+  }
+  // la vedette ouvre rarement la journée : deuxième ou troisième match de son court
+  for (const g of grille) {
+    const k = g.matchs.findIndex(m => m.vedette && !m.pasAvant);
+    if (k === 0 && g.matchs.length >= 2) { const to = Math.min(g.matchs.length - 1, r.choice([1, 1, 2])); const [v] = g.matchs.splice(0, 1); g.matchs.splice(to, 0, v); }
+  }
+  // les heures : « pas avant » pour la première rotation, puis « suivi de » ; une heure estimée garde la suite cohérente
+  for (const g of grille) {
+    let t = J.mn(g.debut);
+    if (g.matchs.some(m => m.pasAvant)) g.matchs.sort((x, y) => (x.pasAvant ? J.mn(x.pasAvant) : 0) - (y.pasAvant ? J.mn(y.pasAvant) : 0));
+    g.matchs.forEach((m, k) => {
+      if (m.pasAvant) t = Math.max(t, J.mn(m.pasAvant));
+      else if (k > 0 && (m.vedette || r.random() < 0.35)) { const pa = Math.ceil(t / 30) * 30; m.pasAvant = J.hm(pa); t = pa; }
+      m.debutEstime = J.hm(t);
+      t += (m.duree || J.dureeEstimee(m.circuit, m.tour, gc)) + 15;
+    });
+  }
+  return { tournoi: tournoiId, date, publie: J.addDays(date, -1) + " 14:00", grille };
+};
+J.odjTexte = function (odj, noms) {
+  const L = [];
+  for (const g of odj.grille) {
+    if (!g.matchs.length && !g.nuit) continue;
+    const ms = g.matchs.map((m, k) => `${k === 0 ? (m.pasAvant || g.debut) : m.pasAvant ? "pas avant " + m.pasAvant : "suivi de"} — ${m.a} – ${m.b} (${m.circuit} ${m.tour})`);
+    if (g.nuit) ms.push(`session de nuit, pas avant ${g.nuit.pasAvant} — ${g.nuit.a} – ${g.nuit.b} (${g.nuit.circuit} ${g.nuit.tour})`);
+    L.push(`${g.court} : ${ms.join(" ; ")}`);
+  }
+  return L.join("\n");
+};
+
+// ---------- 6. Un tableau WTA créé par le serveur (au lancement) ----------
+J.TAILLES_WTA = { "GRAND CHELEM": 128, "WTA 1000": 96, "WTA 500": 32, "WTA 250": 32 };
+J.creerTableau = function (tournoiId, entrants, classement, opts) {
+  opts = opts || {};
+  const r = J.PyRandom(`TE4-TIRAGE|${tournoiId}`);
+  const absentes = new Set(opts.absentes || []);
+  const dispo = classement.filter(j => !absentes.has(j.nom)).sort((a, b) => a.rang - b.rang);
+  const B = Math.pow(2, Math.ceil(Math.log2(entrants))), byes = B - entrants;
+  const nbTetes = entrants >= 96 ? 32 : entrants >= 48 ? 16 : entrants >= 24 ? 8 : 4;
+  const directes = dispo.slice(0, entrants), tetes = directes.slice(0, nbTetes);
+  const slots = new Array(B).fill(null), pos = J.positionsTetes(B, nbTetes, r);
+  tetes.forEach((j, k) => { slots[pos[k]] = j.nom; if (k < byes) slots[pos[k] % 2 === 0 ? pos[k] + 1 : pos[k] - 1] = "BYE"; });
+  const reste = directes.slice(nbTetes).map(j => j.nom);
+  for (let k = reste.length - 1; k > 0; k--) { const x = r.randbelow(k + 1);[reste[k], reste[x]] = [reste[x], reste[k]]; }
+  let q = 0; for (let k = 0; k < B; k++) if (slots[k] === null) slots[k] = reste[q++] || "BYE";
+  return { tournoi: tournoiId, taille: B, entrants, slots, tetes: tetes.map(j => j.nom), resultats: {}, cree: true };
+};
+J.positionsTetes = function (taille, n, r) {
+  const ord = [0, taille - 1];
+  const grp = (nb) => { const out = []; const pas = taille / nb; for (let k = 0; k < nb; k++) out.push(k % 2 === 0 ? k * pas : k * pas + pas - 1); return out; };
+  for (let g = 4; g <= n; g *= 2) {
+    const cand = grp(g).filter(p => !ord.includes(p));
+    for (let k = cand.length - 1; k > 0; k--) { const x = r.randbelow(k + 1);[cand[k], cand[x]] = [cand[x], cand[k]]; }
+    ord.push(...cand);
+  }
+  return ord.slice(0, n);
+};
+
+// ---------- 7. La simulation WTA du jour (jamais le match de la compagne) ----------
+J.SURFACE = { "Iga Swiatek": { terre: 40, gazon: -20 }, "Iga Świątek": { terre: 40, gazon: -20 }, "Elena Rybakina": { gazon: 30, terre: -10 } };
+J.modificateurs = function (nom, ctx) {
+  const m = {}, j = ctx.joueuses[nom] || {};
+  const s = (J.SURFACE[nom] || {})[ctx.surface]; if (s) m.surface = s;
+  if (j.forme) m.forme = j.forme;
+  if (j.fatigue) m.fatigue = j.fatigue;
+  if (j.pays && ctx.pays && j.pays === ctx.pays) m.domicile = 10;
+  if (j.age && j.age >= 30) m.declin = J.declin(nom, j.age);
+  if (j.age && j.age <= 23 && j.rangPot) m.potentiel = J.potentiel(nom, j.rangPot, j.points || ["rang", j.rang || 150]);
+  return m;
+};
+J.simulerJour = function (tab, prog, date, ville, ctx) {
+  const ms = J.matchsDuJour(tab, prog, date), out = [];
+  for (const m of ms) {
+    if (m.res || !m.a || !m.b) continue;
+    if (ctx.partenaire && (m.a === ctx.partenaire || m.b === ctx.partenaire)) { out.push({ cle: `${m.tour}-${m.i}`, a: m.a, b: m.b, attente: "le match de la compagne (son propre outil)" }); continue; }
+    const ja = ctx.joueuses[m.a] || {}, jb = ctx.joueuses[m.b] || {};
+    const ba = J.blessure(date, ville, m.tour, m.a, ja.age || 25, ja.charge || 0, ja.rechute || 0);
+    const bb = J.blessure(date, ville, m.tour, m.b, jb.age || 25, jb.charge || 0, jb.rechute || 0);
+    let res;
+    if (ba && ba[0] === "forfait") res = { vainqueur: m.b, perdant: m.a, score: "w.o.", texte: `${m.b} bat ${m.a} par forfait`, forfait: m.a, blessure: ba };
+    else if (bb && bb[0] === "forfait") res = { vainqueur: m.a, perdant: m.b, score: "w.o.", texte: `${m.a} bat ${m.b} par forfait`, forfait: m.b, blessure: bb };
+    else {
+      const ma = J.modificateurs(m.a, ctx), mb = J.modificateurs(m.b, ctx);
+      if (ba && ba[0] === "gêne") ma.blessure = ba[1];
+      if (bb && bb[0] === "gêne") mb.blessure = bb[1];
+      const ab = ba && ba[0] === "abandon" ? m.a : bb && bb[0] === "abandon" ? m.b : null;
+      res = J.match(date, ville, m.tour, m.a, ja.points || ["rang", ja.rang || 150], ma, m.b, jb.points || ["rang", jb.rang || 150], mb, ab, false, ctx.regles || null);
+      res.blessure = ab === m.a ? ba : ab === m.b ? bb : null;
+      res.duree = J.dureeMatch(res);
+    }
+    tab.resultats[`${m.tour}-${m.i}`] = { vainqueur: res.vainqueur, score: res.score, ref: res.ref, date };
+    out.push(Object.assign({ cle: `${m.tour}-${m.i}`, tour: m.tour, a: m.a, b: m.b }, res));
+  }
+  return out;
+};
