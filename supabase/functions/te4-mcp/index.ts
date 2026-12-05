@@ -161,8 +161,1129 @@ const TOOLS = [
     description: "Envoie sur le téléphone de Lucas ce qu'il reçoit (messages WhatsApp ou Instagram, mails, évènements, posts et réponses des autres sur X et Instagram) au lieu de l'écrire en entier dans le récit, et avance l'heure de la partie. À appeler à la fin de chaque réponse, au moins avec heure_partie.",
     inputSchema: { type: "object", properties: ECRIRE_PROPS, additionalProperties: false },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
+  },
+  {
+    name: "nouvelleJournee",
+    title: "Le brief du matin",
+    description: "Avant chaque nouvelle date, au réveil de Lucas (à la place du code de la section 8) : tire l'UE et la pluie (même tirage qu'avant), et renvoie le brief de la journée (météo, UE et sa piste, calendrier, programme et ordre de jeu de demain, à relire, suspens, qui est là, qui croiser, salle de presse, vie du circuit). Le brief est pour toi : rien ne s'en dit tel quel dans le récit. Le même jour, un deuxième appel renvoie le même brief.",
+    inputSchema: { type: "object", required: ["date", "ville"], additionalProperties: false, properties: {
+      date: { type: "string", description: "La nouvelle date, AAAA-MM-JJ" },
+      ville: { type: "string", description: "La ville où Lucas se réveille (jour de voyage : la ville d'arrivée), écrite comme dans le CALENDRIER" },
+      avec_compagne: { type: "boolean", description: "true si elle est avec lui ce jour-là, false sinon (sinon : d'après la base)" },
+      voyage: { type: "boolean", description: "true pour un jour de voyage" },
+      refaire: { type: "boolean", description: "true seulement si l'utilisateur demande de refaire le brief du jour" }
+    } },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
   }
 ];
+
+// ==== LE BRIEF DU MATIN : généré depuis le dossier jour/ par construire.py (ne pas modifier ici) ====
+// --- 01-hasard.js ---
+{
+// TE4 2.0 — étape 3 : le hasard du serveur, identique au Python des sources.
+// SHA-256 et SHA-512 synchrones, et random.Random de Python (Mersenne Twister, graine texte) :
+// le même tirage donne le même résultat ici et dans le code des INSTRUCTIONS ou de SIMULATION DES MATCHS.
+
+const J = (typeof globalThis !== "undefined" && globalThis.__TE4J) || {};
+if (typeof globalThis !== "undefined") globalThis.__TE4J = J;
+
+J.utf8 = s => new TextEncoder().encode(s);
+
+J.sha256 = function (msg) {
+  const b = typeof msg === "string" ? J.utf8(msg) : msg;
+  const K = new Uint32Array([0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2]);
+  const H = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]);
+  const l = b.length, nb = ((l + 9 + 63) >> 6) << 6, m = new Uint8Array(nb);
+  m.set(b); m[l] = 0x80;
+  const bits = l * 8; for (let i = 0; i < 8; i++) m[nb - 1 - i] = Math.floor(bits / Math.pow(2, 8 * i)) & 255;
+  const w = new Uint32Array(64);
+  for (let o = 0; o < nb; o += 64) {
+    for (let i = 0; i < 16; i++) w[i] = (m[o + 4 * i] << 24) | (m[o + 4 * i + 1] << 16) | (m[o + 4 * i + 2] << 8) | m[o + 4 * i + 3];
+    for (let i = 16; i < 64; i++) {
+      const a = w[i - 15], c = w[i - 2];
+      const s0 = ((a >>> 7) | (a << 25)) ^ ((a >>> 18) | (a << 14)) ^ (a >>> 3);
+      const s1 = ((c >>> 17) | (c << 15)) ^ ((c >>> 19) | (c << 13)) ^ (c >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let [a, b2, c, d, e, f, g, h] = H;
+    for (let i = 0; i < 64; i++) {
+      const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+      const ch = (e & f) ^ (~e & g);
+      const t1 = (h + S1 + ch + K[i] + w[i]) >>> 0;
+      const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+      const mj = (a & b2) ^ (a & c) ^ (b2 & c);
+      const t2 = (S0 + mj) >>> 0;
+      h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b2; b2 = a; a = (t1 + t2) >>> 0;
+    }
+    H[0] += a; H[1] += b2; H[2] += c; H[3] += d; H[4] += e; H[5] += f; H[6] += g; H[7] += h;
+  }
+  return Array.from(H, x => x.toString(16).padStart(8, "0")).join("");
+};
+
+// SHA-512 avec des BigInt (sert seulement à la graine texte de random.Random)
+J.sha512bytes = function (b) {
+  const M = (1n << 64n) - 1n;
+  const K = ["428a2f98d728ae22", "7137449123ef65cd", "b5c0fbcfec4d3b2f", "e9b5dba58189dbbc", "3956c25bf348b538", "59f111f1b605d019", "923f82a4af194f9b", "ab1c5ed5da6d8118", "d807aa98a3030242", "12835b0145706fbe", "243185be4ee4b28c", "550c7dc3d5ffb4e2", "72be5d74f27b896f", "80deb1fe3b1696b1", "9bdc06a725c71235", "c19bf174cf692694", "e49b69c19ef14ad2", "efbe4786384f25e3", "0fc19dc68b8cd5b5", "240ca1cc77ac9c65", "2de92c6f592b0275", "4a7484aa6ea6e483", "5cb0a9dcbd41fbd4", "76f988da831153b5", "983e5152ee66dfab", "a831c66d2db43210", "b00327c898fb213f", "bf597fc7beef0ee4", "c6e00bf33da88fc2", "d5a79147930aa725", "06ca6351e003826f", "142929670a0e6e70", "27b70a8546d22ffc", "2e1b21385c26c926", "4d2c6dfc5ac42aed", "53380d139d95b3df", "650a73548baf63de", "766a0abb3c77b2a8", "81c2c92e47edaee6", "92722c851482353b", "a2bfe8a14cf10364", "a81a664bbc423001", "c24b8b70d0f89791", "c76c51a30654be30", "d192e819d6ef5218", "d69906245565a910", "f40e35855771202a", "106aa07032bbd1b8", "19a4c116b8d2d0c8", "1e376c085141ab53", "2748774cdf8eeb99", "34b0bcb5e19b48a8", "391c0cb3c5c95a63", "4ed8aa4ae3418acb", "5b9cca4f7763e373", "682e6ff3d6b2b8a3", "748f82ee5defb2fc", "78a5636f43172f60", "84c87814a1f0ab72", "8cc702081a6439ec", "90befffa23631e28", "a4506cebde82bde9", "bef9a3f7b2c67915", "c67178f2e372532b", "ca273eceea26619c", "d186b8c721c0c207", "eada7dd6cde0eb1e", "f57d4f7fee6ed178", "06f067aa72176fba", "0a637dc5a2c898a6", "113f9804bef90dae", "1b710b35131c471b", "28db77f523047d84", "32caab7b40c72493", "3c9ebe0a15c9bebc", "431d67c49c100d4c", "4cc5d4becb3e42b6", "597f299cfc657e2a", "5fcb6fab3ad6faec", "6c44198c4a475817"].map(x => BigInt("0x" + x));
+  let H = ["6a09e667f3bcc908", "bb67ae8584caa73b", "3c6ef372fe94f82b", "a54ff53a5f1d36f1", "510e527fade682d1", "9b05688c2b3e6c1f", "1f83d9abfb41bd6b", "5be0cd19137e2179"].map(x => BigInt("0x" + x));
+  const rotr = (x, n) => ((x >> BigInt(n)) | (x << BigInt(64 - n))) & M;
+  const l = b.length, nb = ((l + 17 + 127) >> 7) << 7, m = new Uint8Array(nb);
+  m.set(b); m[l] = 0x80;
+  let bits = BigInt(l) * 8n; for (let i = 0; i < 16; i++) { m[nb - 1 - i] = Number(bits & 255n); bits >>= 8n; }
+  for (let o = 0; o < nb; o += 128) {
+    const w = new Array(80);
+    for (let i = 0; i < 16; i++) { let v = 0n; for (let j = 0; j < 8; j++) v = (v << 8n) | BigInt(m[o + 8 * i + j]); w[i] = v; }
+    for (let i = 16; i < 80; i++) {
+      const s0 = rotr(w[i - 15], 1) ^ rotr(w[i - 15], 8) ^ (w[i - 15] >> 7n);
+      const s1 = rotr(w[i - 2], 19) ^ rotr(w[i - 2], 61) ^ (w[i - 2] >> 6n);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) & M;
+    }
+    let [a, b2, c, d, e, f, g, h] = H;
+    for (let i = 0; i < 80; i++) {
+      const S1 = rotr(e, 14) ^ rotr(e, 18) ^ rotr(e, 41);
+      const ch = (e & f) ^ (~e & M & g);
+      const t1 = (h + S1 + ch + K[i] + w[i]) & M;
+      const S0 = rotr(a, 28) ^ rotr(a, 34) ^ rotr(a, 39);
+      const mj = (a & b2) ^ (a & c) ^ (b2 & c);
+      const t2 = (S0 + mj) & M;
+      h = g; g = f; f = e; e = (d + t1) & M; d = c; c = b2; b2 = a; a = (t1 + t2) & M;
+    }
+    H = [a, b2, c, d, e, f, g, h].map((x, i) => (H[i] + x) & M);
+  }
+  const out = new Uint8Array(64);
+  H.forEach((x, i) => { for (let j = 0; j < 8; j++) out[8 * i + j] = Number((x >> BigInt(56 - 8 * j)) & 255n); });
+  return out;
+};
+
+// random.Random(graine texte) de Python 3 : graine = int(texte + sha512(texte)), init_by_array, genrand_res53
+J.PyRandom = function (seedStr) {
+  const mt = new Uint32Array(624); let mti = 625;
+  const init_genrand = s => { mt[0] = s >>> 0; for (mti = 1; mti < 624; mti++) { const p = mt[mti - 1] ^ (mt[mti - 1] >>> 30); mt[mti] = (Math.imul(1812433253, p) + mti) >>> 0; } };
+  const init_by_array = key => {
+    init_genrand(19650218); let i = 1, j = 0; const n = key.length;
+    for (let k = Math.max(624, n); k; k--) {
+      const p = mt[i - 1] ^ (mt[i - 1] >>> 30);
+      mt[i] = ((mt[i] ^ Math.imul(p, 1664525)) + key[j] + j) >>> 0; i++; j++;
+      if (i >= 624) { mt[0] = mt[623]; i = 1; } if (j >= n) j = 0;
+    }
+    for (let k = 623; k; k--) {
+      const p = mt[i - 1] ^ (mt[i - 1] >>> 30);
+      mt[i] = ((mt[i] ^ Math.imul(p, 1566083941)) - i) >>> 0; i++;
+      if (i >= 624) { mt[0] = mt[623]; i = 1; }
+    }
+    mt[0] = 0x80000000;
+  };
+  const genrand = () => {
+    if (mti >= 624) {
+      for (let kk = 0; kk < 624; kk++) {
+        const y = (mt[kk] & 0x80000000) | (mt[(kk + 1) % 624] & 0x7fffffff);
+        mt[kk] = mt[(kk + 397) % 624] ^ (y >>> 1) ^ (y & 1 ? 0x9908b0df : 0);
+      }
+      mti = 0;
+    }
+    let y = mt[mti++];
+    y ^= y >>> 11; y ^= (y << 7) & 0x9d2c5680; y ^= (y << 15) & 0xefc60000; y ^= y >>> 18;
+    return y >>> 0;
+  };
+  // la graine : les octets du texte suivis de son SHA-512, lus comme un entier big-endian, découpé en mots de 32 bits (poids faible d'abord)
+  const tb = J.utf8(seedStr), hb = J.sha512bytes(tb), all = new Uint8Array(tb.length + 64);
+  all.set(tb); all.set(hb, tb.length);
+  const key = [];
+  for (let end = all.length; end > 0; end -= 4) {
+    let v = 0; for (let q = Math.max(0, end - 4); q < end; q++) v = (v * 256) + all[q];
+    key.push(v >>> 0);
+  }
+  while (key.length > 1 && key[key.length - 1] === 0) key.pop();
+  init_by_array(key);
+  let gaussNext = null;
+  const r = {
+    random() { const a = genrand() >>> 5, b = genrand() >>> 6; return (a * 67108864 + b) / 9007199254740992; },
+    getrandbits(k) { return genrand() >>> (32 - k); },
+    randbelow(n) { const k = Math.floor(Math.log2(n)) + 1; let x = r.getrandbits(k); while (x >= n) x = r.getrandbits(k); return x; },
+    choice(seq) { return seq[r.randbelow(seq.length)]; },
+    randrange(a, b) { return a + r.randbelow(b - a); },
+    gauss(mu, sigma) {
+      let z = gaussNext; gaussNext = null;
+      if (z === null) { const x2pi = r.random() * 2 * Math.PI, g2rad = Math.sqrt(-2 * Math.log(1 - r.random())); z = Math.cos(x2pi) * g2rad; gaussNext = Math.sin(x2pi) * g2rad; }
+      return mu + z * sigma;
+    }
+  };
+  return r;
+};
+
+// round(x, n) de Python (pas d'égalité possible avec nos nombres : toFixed suffit)
+J.pyRound = (x, n) => parseFloat(x.toFixed(n));
+// un nombre stable entre 0 et 1 tiré d'un texte (pour tout ce qui n'a pas besoin du Python)
+J.h01 = s => parseInt(J.sha256(s).slice(0, 8), 16) / 4294967296;
+J.rng = s => J.PyRandom(s);
+}
+// --- 02-tirages.js ---
+{
+// TE4 2.0 — étape 3 : les tirages du jour (UE, pluie, météo) et le choix de la piste.
+const J = globalThis.__TE4J;
+
+// ---------- 1. UE + pluie : exactement le code des INSTRUCTIONS (§ 8) ----------
+// for c,p in (("PETIT",.27),("GROS",.02),("MEGA",.001),(v,m)): x=int(sha256(f"TE4-HISTORY-UE-A-V1|{d}|{c}").hexdigest()[:8],16)/2**32
+J.tirageUE = function (date, ville, m) {
+  const x = c => parseInt(J.sha256(`TE4-HISTORY-UE-A-V1|${date}|${c}`).slice(0, 8), 16) / 4294967296;
+  const out = { PETIT: x("PETIT") < 0.27, GROS: x("GROS") < 0.02, MEGA: x("MEGA") < 0.001 };
+  const v = "PLUIE " + ville, xp = x(v);
+  out.pluie = xp < m; out.intensite = J.pyRound(xp / m, 2); out.cle = v; out.m = m;
+  out.ue = out.MEGA ? "MEGA" : out.GROS ? "GROS" : out.PETIT ? "PETIT" : null;
+  return out;
+};
+
+// ---------- 2. Les zones de climat (TENNIS_ET_MONDE § 12) ----------
+J.ZONES = {
+  desert: { villes: ["Indian Wells", "Palm Springs", "Doha", "Dubaï", "Riyad", "Djeddah", "Abu Dhabi"], seuils: [0.80, 0.97, 9], m: () => 0.05 },
+  med: { villes: ["Antibes", "Cap d'Antibes", "Juan-les-Pins", "Monaco", "Monte-Carlo", "Roquebrune-Cap-Martin", "Nice", "Cannes", "Madrid", "Rome", "Barcelone", "Majorque", "Bonifacio", "Marseille", "Athènes", "Umag", "Bastad", "Båstad"], seuils: [0.45, 0.80, 0.95],
+    m: mois => (mois >= 6 && mois <= 8) ? 0.07 : (mois >= 9 && mois <= 11) ? 0.23 : 0.2 },
+  ocean: { villes: ["Paris", "Londres", "Wimbledon", "Queen's", "Queen’s", "Roehampton", "Eastbourne", "'s-Hertogenbosch", "’s-Hertogenbosch", "Rosmalen", "Rotterdam", "Brighton", "Northampton", "Nottingham", "Lyon", "Bordeaux", "Metz", "Anvers", "Antwerp", "Bruxelles"], seuils: [0.55, 0.90, 0.99],
+    m: mois => (mois >= 6 && mois <= 8) ? 0.27 : 0.3 },
+  continent: { villes: ["Stuttgart", "Munich", "Halle", "Hambourg", "Hamburg", "Vienne", "Gstaad", "Moscou", "Montréal", "Toronto", "Cincinnati", "Mason", "Berlin", "Bad Homburg", "Bâle", "Basel", "Kitzbühel", "Prague", "Iași", "Stockholm", "Turin", "Genève", "Astana", "Almaty"], seuils: [0.40, 0.75, 0.93],
+    m: mois => (mois >= 3 && mois <= 8) ? 0.35 : 0.3 },
+  humide: { villes: ["Miami", "Washington", "Washington DC", "New York", "Flushing Meadows", "Shanghai", "Wuhan", "Tokyo", "Pékin", "Brisbane", "Atlanta", "Winston-Salem", "Chengdu", "Zhuhai", "Singapour", "Séoul", "Ningbo", "Osaka", "Guangzhou", "Hong Kong", "Manille", "Charlotte", "Memphis", "Monterrey", "Guadalajara", "São Paulo", "Newport", "Delray Beach", "Houston", "Acapulco"], seuils: [0.30, 0.65, 0.90],
+    m: (mois, ville) => {
+      if (/Miami/.test(ville) && mois === 3) return 0.13;
+      if (/Pékin/.test(ville) && mois >= 9 && mois <= 11) return 0.1;
+      if (/Shanghai|Wuhan/.test(ville) && mois === 10) return 0.25;
+      return (mois >= 6 && mois <= 8) ? 0.3 : 0.25;
+    } },
+  australie: { villes: ["Melbourne", "Adélaïde", "Hobart", "Sydney", "Perth", "Auckland"], seuils: [0.50, 0.85, 0.97], m: () => 0.2 }
+};
+J.zoneDe = function (ville) {
+  const v = (ville || "").toLowerCase();
+  for (const [z, d] of Object.entries(J.ZONES)) if (d.villes.some(x => v.includes(x.toLowerCase()))) return z;
+  return "ocean";
+};
+J.mPluie = (ville, mois) => { const z = J.zoneDe(ville); return J.pyRound(J.ZONES[z].m(mois, ville), 3); };
+J.intensiteTexte = function (zone, i) {
+  const s = J.ZONES[zone].seuils;
+  return i < s[0] ? "faible" : i < s[1] ? "modérée" : i < s[2] ? "forte" : "très forte";
+};
+
+// ---------- 3. Les normales (température maximale moyenne, °C, janvier → décembre, valeurs arrondies) ----------
+J.NORMALES = {
+  "Paris": [7.5, 8.9, 12.6, 16.1, 19.8, 23.2, 25.5, 25.2, 21.3, 16.5, 11.0, 8.0],
+  "Londres": [8.4, 9.0, 11.7, 15.0, 18.4, 21.6, 23.9, 23.4, 20.3, 15.9, 11.6, 8.8],
+  "Eastbourne": [8.5, 8.6, 10.6, 13.3, 16.4, 19.2, 21.4, 21.6, 19.5, 16.0, 12.0, 9.3],
+  "Northampton": [7.5, 8.0, 10.8, 13.8, 17.2, 20.2, 22.6, 22.2, 19.1, 14.8, 10.5, 7.8],
+  "Antibes": [13.3, 13.7, 15.6, 17.6, 21.2, 25.0, 27.8, 28.1, 24.8, 21.0, 16.7, 13.9],
+  "Bonifacio": [13.5, 13.5, 15.0, 17.5, 21.5, 25.5, 28.5, 29.0, 25.5, 22.0, 17.5, 14.5],
+  "Madrid": [10.0, 12.0, 16.0, 18.0, 22.5, 28.5, 32.0, 31.5, 26.5, 20.0, 13.5, 10.5],
+  "Rome": [12.5, 13.5, 16.0, 19.0, 23.5, 27.5, 31.0, 31.0, 27.0, 22.0, 16.5, 13.0],
+  "Moscou": [-3.5, -2.5, 3.5, 12.0, 19.5, 23.0, 25.0, 22.5, 16.5, 9.0, 2.0, -2.0],
+  "Berlin": [3.5, 5.0, 9.5, 15.5, 19.5, 22.5, 24.5, 24.5, 19.5, 13.5, 7.5, 4.0],
+  "Halle": [4.5, 5.5, 9.5, 14.5, 18.5, 21.0, 23.5, 23.0, 19.0, 14.0, 8.5, 5.0],
+  "Stuttgart": [4.0, 6.0, 11.0, 15.5, 19.5, 23.0, 25.0, 24.5, 20.0, 14.5, 8.5, 4.5],
+  "Hambourg": [3.5, 4.5, 8.5, 13.5, 18.0, 21.0, 23.0, 22.5, 18.5, 13.5, 8.0, 4.5],
+  "Vienne": [3.0, 5.5, 10.5, 16.0, 21.0, 24.5, 26.5, 26.0, 21.0, 15.0, 8.5, 4.0],
+  "Bâle": [5.0, 7.0, 12.0, 16.0, 20.5, 24.0, 26.0, 25.5, 21.0, 15.5, 9.0, 5.5],
+  "Gstaad": [1.5, 3.0, 7.0, 11.0, 15.5, 19.0, 21.5, 21.0, 17.0, 12.5, 6.0, 2.0],
+  "Rotterdam": [6.5, 7.5, 11.0, 15.0, 18.5, 21.5, 23.5, 23.5, 20.0, 15.5, 10.5, 7.0],
+  "Lyon": [7.0, 9.0, 14.0, 17.5, 21.5, 25.5, 28.5, 28.0, 23.5, 18.0, 11.5, 7.5],
+  "Turin": [6.5, 9.5, 14.0, 17.5, 22.0, 26.5, 29.0, 28.0, 23.5, 17.0, 10.5, 7.0],
+  "New York": [4.0, 5.5, 10.0, 16.5, 22.0, 27.0, 29.5, 28.5, 25.0, 18.5, 12.5, 6.5],
+  "Washington": [6.5, 8.5, 13.5, 19.5, 24.5, 29.5, 32.0, 31.0, 27.0, 20.5, 14.0, 8.5],
+  "Montréal": [-5.5, -3.5, 2.5, 11.5, 19.0, 24.0, 26.5, 25.5, 20.5, 13.0, 5.5, -2.0],
+  "Toronto": [-1.0, 0.0, 5.0, 12.0, 19.0, 24.5, 27.0, 26.0, 21.5, 14.5, 7.5, 1.5],
+  "Cincinnati": [4.0, 6.5, 12.0, 18.5, 24.0, 28.5, 30.5, 30.0, 26.5, 19.5, 12.5, 6.0],
+  "Miami": [24.5, 25.5, 26.5, 28.0, 30.0, 31.5, 32.5, 32.5, 31.5, 29.5, 27.0, 25.0],
+  "Indian Wells": [21.0, 23.0, 27.0, 31.0, 35.5, 40.0, 42.0, 41.5, 38.5, 32.5, 25.5, 20.5],
+  "Doha": [22.5, 24.0, 27.5, 32.5, 38.5, 41.5, 42.0, 41.0, 39.0, 35.0, 29.0, 24.5],
+  "Dubaï": [24.0, 25.5, 28.5, 33.0, 37.5, 40.0, 41.5, 41.5, 39.5, 35.5, 30.5, 26.0],
+  "Pékin": [2.0, 5.5, 12.5, 20.5, 27.0, 30.5, 31.5, 30.0, 26.0, 19.0, 10.0, 3.5],
+  "Shanghai": [8.0, 10.0, 14.0, 20.0, 25.0, 28.0, 32.0, 31.5, 27.5, 23.0, 17.0, 10.5],
+  "Wuhan": [8.0, 11.0, 15.5, 22.0, 27.0, 30.0, 33.0, 32.5, 28.5, 23.0, 16.5, 10.5],
+  "Tokyo": [10.0, 10.5, 13.5, 19.0, 23.0, 26.0, 29.5, 31.5, 27.5, 22.0, 17.0, 12.0],
+  "Melbourne": [26.0, 26.0, 24.0, 20.5, 17.0, 14.5, 14.0, 15.0, 17.0, 20.0, 22.0, 24.5],
+  "Brisbane": [30.0, 29.5, 28.5, 26.5, 23.5, 21.0, 21.0, 22.0, 24.5, 26.5, 28.0, 29.5]
+};
+J.ALIAS_VILLE = { "Monaco": "Antibes", "Monte-Carlo": "Antibes", "Nice": "Antibes", "Cannes": "Antibes", "Juan-les-Pins": "Antibes", "Cap d'Antibes": "Antibes",
+  "Roquebrune-Cap-Martin": "Antibes", "Majorque": "Rome", "Barcelone": "Rome", "Wimbledon": "Londres", "Queen's": "Londres", "Queen’s": "Londres", "Roehampton": "Londres",
+  "Brighton": "Eastbourne", "Nottingham": "Northampton", "Bad Homburg": "Stuttgart", "Kitzbühel": "Gstaad", "Hamburg": "Hambourg", "Basel": "Bâle",
+  "'s-Hertogenbosch": "Rotterdam", "’s-Hertogenbosch": "Rotterdam", "Rosmalen": "Rotterdam", "Mason": "Cincinnati", "Flushing Meadows": "New York",
+  "Palm Springs": "Indian Wells", "Adélaïde": "Melbourne", "Washington DC": "Washington", "Metz": "Paris", "Bordeaux": "Paris" };
+J.ZONE_DEFAUT = { desert: "Dubaï", med: "Antibes", ocean: "Londres", continent: "Berlin", humide: "New York", australie: "Melbourne" };
+J.normale = function (ville, date) {
+  let v = Object.keys(J.NORMALES).find(k => (ville || "").includes(k)) || J.ALIAS_VILLE[Object.keys(J.ALIAS_VILLE).find(k => (ville || "").includes(k))] || J.ZONE_DEFAUT[J.zoneDe(ville)];
+  const t = J.NORMALES[v], d = new Date(date + "T12:00:00Z"), m = d.getUTCMonth(), j = d.getUTCDate();
+  // interpolation entre le milieu des mois
+  const a = j < 15 ? (m + 11) % 12 : m, b = (a + 1) % 12, f = j < 15 ? (j + 16) / 31 : (j - 15) / 31;
+  return { ville: v, tmax: t[a] + (t[b] - t[a]) * f };
+};
+
+J.addDays = (date, n) => { const d = new Date(date + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+J.mois = date => +date.slice(5, 7);
+
+// l'écart à la normale suit les jours (une chaleur dure plusieurs jours), le même pour toute une région
+J.ECART_REGION = { "europe-ouest": 1, "europe-centre": 1.1, "europe-centre-est": 1.15, "mediterranee": 0.8, "desert": 0.5, "humide": 0.6, "humide-asie": 0.6, "australie": 1.2 };
+J.anomalie = function (region, date) {
+  let a = 0; const f = J.ECART_REGION[region] || 1;
+  for (let k = 40; k >= 0; k--) {
+    const d = J.addDays(date, -k);
+    a = 0.75 * a + J.PyRandom(`TE4-METEO|${region}|${d}`).gauss(0, 2.4 * f);
+  }
+  return a;
+};
+J.REGION = { ocean: "europe-ouest", med: "mediterranee", continent: "europe-centre", desert: "desert", humide: "humide", australie: "australie" };
+J.VENTEUX = ["Indian Wells", "Miami", "Monte-Carlo", "Monaco", "Madrid", "Eastbourne", "Majorque", "Doha"];
+
+// la météo du jour : texte pour le téléphone (« 24 °C · Ensoleillé ») et détail pour le narrateur
+J.meteoDuJour = function (date, ville, opts) {
+  opts = opts || {};
+  // ce que la partie a déjà fixé (une canicule décidée, une journée racontée) prime sur le modèle
+  const canon = opts.canon && opts.canon[date];
+  if (canon && canon.texte) {
+    const t0 = J.tirageUE(date, ville, J.mPluie(ville, J.mois(date)));
+    return { ville, zone: J.zoneDe(ville), tmax: canon.tmax || null, canicule: !!canon.canicule, ciel: canon.ciel || canon.texte, pluie: !!canon.pluie,
+      intensite: canon.intensite || null, moment: canon.moment || null, tirage: { cle: t0.cle, m: t0.m, x: t0.intensite }, texte: canon.texte, canon: true };
+  }
+  if (canon && canon.canicule) opts = Object.assign({}, opts, { canicule: true });
+  const zone = J.zoneDe(ville), mois = J.mois(date), m = J.mPluie(ville, mois);
+  const t = J.tirageUE(date, ville, m);
+  const reg = J.REGION[zone] + (zone === "continent" && /Moscou|Astana|Almaty/.test(ville) ? "-est" : "") + (zone === "humide" && /Pékin|Shanghai|Wuhan|Tokyo|Chengdu|Zhuhai|Ningbo|Osaka|Guangzhou|Hong Kong|Séoul|Singapour|Manille/.test(ville) ? "-asie" : "");
+  const n = J.normale(ville, date), an = J.anomalie(reg, date), an1 = J.anomalie(reg, J.addDays(date, -1)), an2 = J.anomalie(reg, J.addDays(date, -2));
+  let tmax = Math.round(n.tmax + an);
+  const canicule = !!opts.canicule || (an >= 5.5 && an1 >= 5.5 && an2 >= 5.5 && n.tmax >= 20);
+  if (canicule && tmax < n.tmax + 8) tmax = Math.round(n.tmax + 8 + Math.abs(an) * 0.4);
+  const r = J.PyRandom(`TE4-CIEL|${date}|${ville}`);
+  let ciel, intensite = null, moment = null;
+  if (t.pluie) {
+    intensite = canicule ? "orage court" : J.intensiteTexte(zone, t.intensite);
+    const ete = mois >= 6 && mois <= 8, chaud = zone === "humide" || zone === "desert" || (ete && zone !== "ocean");
+    if (canicule) moment = "un orage de chaleur court, en fin d'après-midi ou le soir";
+    else if (zone === "desert") moment = "une averse brève et isolée";
+    else if (chaud) moment = r.choice(["en fin d'après-midi", "en fin d'après-midi", "en soirée", "en début d'après-midi"]);
+    else moment = r.choice(["le matin", "en fin de matinée", "en début d'après-midi", "en fin d'après-midi", "le soir", "par intermittence toute la journée"]);
+    ciel = { "faible": r.choice(["Averses", "Bruine", "Quelques gouttes"]), "modérée": "Pluie", "forte": (chaud ? "Orages" : "Forte pluie"), "très forte": (chaud ? "Orage violent" : "Pluie toute la journée"), "orage court": "Orage en soirée" }[intensite];
+    tmax -= intensite === "forte" || intensite === "très forte" ? 3 : intensite === "modérée" ? 2 : 1;
+  } else {
+    const x = r.random();
+    const gris = zone === "ocean" ? 0.30 : zone === "continent" ? 0.22 : zone === "humide" ? 0.18 : 0.08;
+    const soleil = an > 3 ? 0.70 : an < -2 ? 0.30 : 0.50;
+    ciel = x < soleil ? "Ensoleillé" : x < soleil + (1 - soleil - gris) ? "Peu nuageux" : "Nuageux";
+    if (zone === "ocean" && an < -1.5 && x > 0.6) ciel = "Ciel gris";
+    if (J.VENTEUX.some(v => ville.includes(v)) && r.random() < 0.3) ciel += ", venteux";
+    if (canicule) ciel = "Canicule";
+  }
+  return {
+    ville, zone, tmax, normale: Math.round(n.tmax), ecart: Math.round(an), canicule, ciel,
+    pluie: t.pluie, intensite, moment, tirage: { cle: t.cle, m, x: t.intensite },
+    texte: `${tmax} °C · ${ciel}`
+  };
+};
+
+// ---------- 4. Le choix de la piste ----------
+// contexte.lieux : où se passe la journée (tournoi, hotel, restaurant, ville, voyage, maison, vacances) ; contexte.ensemble : le joueur et sa compagne ensemble
+J.choisirPiste = function (date, taille, pistes, historique, contexte) {
+  historique = (historique || []).filter(h => h.date < date).sort((a, b) => a.date < b.date ? -1 : 1);
+  const deja = new Set(historique.map(h => h.id));
+  const derniers = historique.slice(-6).map(h => h.theme), tons = historique.slice(-10).map(h => h.ton);
+  const lieux = new Set(contexte.lieux || ["partout"]);
+  let c = pistes.filter(p => p.taille === taille && !deja.has(p.id) && (!p.ensemble || contexte.ensemble) &&
+    (p.lieux.includes("partout") || p.lieux.some(l => lieux.has(l))) &&
+    (!p.qui.includes("partenaire") || contexte.partenaire !== false) &&
+    !(p.conditions && p.conditions.some(k => !(contexte.conditions || []).includes(k))));
+  const sansTheme = c.filter(p => !derniers.includes(p.theme));
+  if (sansTheme.length >= 5) c = sansTheme;
+  if (!c.length) return null;
+  const r = J.PyRandom(`TE4-UE-PISTE|${date}|${taille}`);
+  const partNeg = tons.length ? tons.filter(t => t === "negatif").length / tons.length : 0.4;
+  const veutNeg = r.random() < (partNeg < 0.4 ? 0.6 : 0.25);
+  let pool = c.filter(p => veutNeg ? p.ton === "negatif" : p.ton !== "negatif");
+  if (!veutNeg) {
+    // autant de positif, de drôle et de neutre que de négatif : parmi les autres, un ton tiré au sort
+    const x = r.random(), ton = x < 0.38 ? "positif" : x < 0.62 ? "drole" : "neutre";
+    const t = pool.filter(p => p.ton === ton);
+    if (t.length) pool = t;
+  }
+  if (!pool.length) pool = c;
+  // les pistes du lieu du jour d'abord (une piste « partout » reste possible)
+  const precis = pool.filter(p => !p.lieux.includes("partout"));
+  if (precis.length && r.random() < 0.6) pool = precis;
+  const piste = r.choice(pool);
+  const autres = c.filter(p => p.id !== piste.id && p.theme !== piste.theme);
+  const secours = autres.length ? r.choice(autres) : null;
+  return { piste, secours, candidates: c.length };
+};
+}
+// --- 03-matchs.js ---
+{
+// TE4 2.0 — étape 3 : le moteur des matchs, recopié de la source SIMULATION DES MATCHS (même entrées, même score, même réf).
+// Les réglages du jeu (jeux par set, tie-break, sets gagnants) sont des paramètres : avec les réglages actuels,
+// le résultat est exactement celui du Python ; s'ils changent un jour (une réforme), le moteur suit.
+const J = globalThis.__TE4J;
+
+J.TOURS = ["Q1", "Q2", "Q3", "R1", "R2", "R3", "R4", "QF", "SF", "F", "RR"];
+J.cle = function (date, ville, tour) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !J.TOURS.includes(tour) || !ville || ville !== ville.trim())
+    throw new Error(`Clé refusée : ${date} ${ville} ${tour}`);
+  return `${date} ${ville} ${tour}`;
+};
+J.niveau = p => Array.isArray(p) ? 2200 - 87 * Math.log(p[1]) : 1800 + 158 * Math.log(p / 800);
+J.pyRoundInt = x => { const f = Math.floor(x), d = x - f; return d > 0.5 ? f + 1 : d < 0.5 ? f : (f % 2 === 0 ? f : f + 1); };
+J.rnd = s => J.PyRandom(J.sha256(s));
+
+J.potentiel = function (nom, rangPot, p) {
+  const x = J.rnd(`TE4-POT|${nom}`).random();
+  const [b, c] = x < .2 ? [25, .7] : x < .65 ? [15, 1] : x < .9 ? [5, 2] : [-10, 3];
+  const e = 2200 - 87 * Math.log(Math.max(1, rangPot * c)) - J.niveau(p);
+  return e <= 0 ? 0 : e > 60 ? b : Math.floor(b / 2);
+};
+J.regenPot = function (nom) {
+  const x = J.rnd(`TE4-REGEN|${nom}`).random();
+  return x < .5 ? 150 : x < .75 ? 100 : x < .88 ? 50 : x < .95 ? 20 : x < .99 ? 10 : 3;
+};
+J.declin = function (nom, age) {
+  if (age < 30) return 0;
+  const x = J.rnd(`TE4-AGE|${nom}`).random(), k = x < .25 ? .5 : x < .75 ? 1 : 1.5;
+  return -Math.min(40, J.pyRoundInt((age < 32 ? 5 : age < 34 ? 10 : age < 36 ? 20 : 30) * k));
+};
+J.retraite = function (nom, age, rang, saison) {
+  const q = (age < 32 ? 0 : age < 34 ? .1 : age < 36 ? .25 : .4) * (rang <= 20 ? .3 : rang <= 100 ? 1 : 1.5);
+  return J.rnd(`TE4-RET|${nom}|${saison}`).random() < q;
+};
+J.blessure = function (date, ville, tour, nom, age = 25, charge = 0, rechute = 0) {
+  const r = J.rnd(`TE4-BLESS|${J.cle(date, ville, tour)}|${nom}`);
+  if (r.random() >= .026 + (age >= 30 ? .006 : 0) + .008 * charge + .02 * rechute) return null;
+  const x = r.random();
+  if (x < .45) return ["gêne", -r.choice([20, 30, 40]), r.choice([0, 0, 1])];
+  if (x < .75) return ["abandon", 0, r.choice([1, 2, 2, 3, 4])];
+  if (x < .95) return ["forfait", 0, r.choice([1, 1, 2, 3, 4, 6])];
+  return [r.choice(["abandon", "forfait"]), 0, r.choice([8, 12, 16, 24, 36])];
+};
+
+J._pset = new Map();
+J.pSet = function (ha, hb) {
+  const k = ha + "|" + hb; if (J._pset.has(k)) return J._pset.get(k);
+  const memo = new Map();
+  const f = (a, b, s) => {
+    if (a === 7 || (a === 6 && b <= 4)) return 1.0;
+    if (b === 7 || (b === 6 && a <= 4)) return 0.0;
+    if (a === 6 && b === 6) return Math.min(.9, Math.max(.1, .5 + .9 * (ha - hb)));
+    const key = a * 100 + b * 10 + s; if (memo.has(key)) return memo.get(key);
+    const g = s === 0 ? ha : 1 - hb;
+    const v = g * f(a + 1, b, 1 - s) + (1 - g) * f(a, b + 1, 1 - s);
+    memo.set(key, v); return v;
+  };
+  const v = f(0, 0, 0); J._pset.set(k, v); return v;
+};
+J.tenues = function (p) {
+  let lo = 0.0, hi = 1.0, s = 0;
+  for (let i = 0; i < 30; i++) { s = (lo + hi) / 2; if (s * s * (3 - 2 * s) < p) lo = s; else hi = s; }
+  lo = -.35; hi = .35; let d = 0;
+  for (let i = 0; i < 30; i++) {
+    d = J.pyRound((lo + hi) / 2, 4);
+    const v = (J.pSet(.63 + d, .63 - d) + 1 - J.pSet(.63 - d, .63 + d)) / 2;
+    if (v < s) lo = d; else hi = d;
+  }
+  return [.63 + d, .63 - d];
+};
+
+J.REGLES_JEU = { jeux: 6, tieBreak: "tous", jeuxDernierSet: 6, pointsTbDernier: 7, setsGagnants: 2 };
+J.reglesParDefaut = r => !r || (r.jeux === 6 && r.tieBreak === "tous" && r.jeuxDernierSet === 6 && r.pointsTbDernier === 7 && r.setsGagnants === 2);
+
+// match(date, ville, tour, A, pa, ma, B, pb, mb, ab=None, stb=False) ; pa = points WTA ou ["rang", n] ; ma = { forme: 10, surface: -10, ... }
+J.match = function (date, ville, tour, A, pa, ma, B, pb, mb, ab = null, stb = false, regles = null) {
+  const k = J.cle(date, ville, tour);
+  if (B < A) return J.match(date, ville, tour, B, pb, mb, A, pa, ma, ab, stb, regles);
+  const somme = m => Object.values(m || {}).reduce((x, y) => x + y, 0);
+  const ea = J.niveau(pa) + Math.max(-60, Math.min(60, somme(ma))), eb = J.niveau(pb) + Math.max(-60, Math.min(60, somme(mb)));
+  const ref = J.sha256(`${k}|${A}|${B}|${ea.toFixed(1)}|${eb.toFixed(1)}|${ab === null ? "None" : ab}|${stb ? "True" : "False"}`).slice(0, 4).toUpperCase();
+  const p = 1 / (1 + Math.pow(10, (eb - ea) / 400)), r = J.rnd(`TE4-SIM-V3|${k}|${A}|${B}`);
+  const z = Math.log(p / (1 - p)) * 1.181 + r.gauss(0, 1);
+  const [ha, hb] = J.tenues(J.pyRound(Math.min(.995, Math.max(.005, 1 / (1 + Math.exp(-z)))), 3));
+  const sets = []; let srv = 0, wa = 0, wb = 0;
+  const sr = r.choice([0, 1, 1, 2]), gr = r.randrange(1, 10);
+  const tb = Math.min(.9, Math.max(.1, .5 + .9 * (ha - hb)));
+  const res = { A, B, ref, p, ea, eb, sets, abandon: null, stb: false };
+  const fin = `  [P(${A}) = ${(p * 100).toFixed(0)}% · réf ${ref}]`;
+  const sc = (w, x) => sets.map(([a, b, t]) => (w === A ? `${a}-${b}` : `${b}-${a}`) + (t !== null ? `(${t})` : "")).concat(x ? [x] : []).join(", ");
+  const finir = (w, l, texte) => Object.assign(res, { vainqueur: w, perdant: l, score: texte, texte: `${w} bat ${l} ${texte}` });
+  const R = regles || J.REGLES_JEU, G = R.jeux, SG = R.setsGagnants;
+  while (wa < SG && wb < SG) {
+    if ((ab === A || ab === B) && stb && wa === wb && wa === SG - 1 && sr === 2) {
+      const w = ab === A ? B : A; res.abandon = ab; finir(w, ab, sc(w) + " ab."); res.texte += fin; return res;
+    }
+    if (stb && wa === wb && wa === SG - 1) {
+      const l = r.choice([2, 3, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 10]), w = r.random() < tb ? A : B;
+      res.stb = [Math.max(10, l + 2), l]; finir(w, w === A ? B : A, sc(w, `[${Math.max(10, l + 2)}-${l}]`)); res.texte += fin; return res;
+    }
+    const dernier = wa === SG - 1 && wb === SG - 1;
+    const tbIci = R.tieBreak === "tous" || (R.tieBreak === "pas-au-dernier" && !dernier);
+    const seuilTb = dernier ? R.jeuxDernierSet : G;
+    let a = 0, b = 0;
+    const fini = () => {
+      if (J.reglesParDefaut(R)) return a === 7 || b === 7 || (Math.max(a, b) === 6 && Math.abs(a - b) >= 2) || (a === 6 && b === 6);
+      if (tbIci && a === seuilTb && b === seuilTb) return true;
+      if (tbIci && (a === seuilTb + 1 || b === seuilTb + 1) && seuilTb >= G) return true;
+      return Math.max(a, b) >= G && Math.abs(a - b) >= 2;
+    };
+    while (!fini()) {
+      if ((ab === A || ab === B) && sets.length === sr && a + b === gr) {
+        const w = ab === A ? B : A; res.abandon = ab;
+        finir(w, ab, sc(w, w === A ? `${a}-${b}` : `${b}-${a}`) + " ab."); res.texte += fin; return res;
+      }
+      if (r.random() < (srv === 0 ? ha : 1 - hb)) a++; else b++;
+      srv = 1 - srv;
+    }
+    let t = null;
+    if (a === b) {
+      t = r.choice([0, 1, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 8]);
+      if (r.random() < tb) a++; else b++;
+    }
+    sets.push([a, b, t]); if (a > b) wa++; else wb++;
+  }
+  const [w, l] = wa > wb ? [A, B] : [B, A];
+  finir(w, l, sc(w) + ((ab === A || ab === B) ? `  (${ab} se blesse en fin de match)` : ""));
+  if (ab === A || ab === B) { res.blesseFin = ab; }
+  res.texte += fin;
+  return res;
+};
+
+// La durée d'un match (minutes), pour l'ordre de jeu et la fatigue : environ 6 min par jeu, plus les tie-breaks
+J.dureeMatch = function (res) {
+  if (!res || !res.sets) return 90;
+  const jeux = res.sets.reduce((s, [a, b]) => s + a + b, 0), tbs = res.sets.filter(x => x[2] !== null).length;
+  const h = J.h01("TE4-DUREE|" + res.ref);
+  return Math.round(jeux * 4.4 + tbs * 5 + (res.stb ? 10 : 0) + 6 + h * 14);
+};
+}
+// --- 04-brief.js ---
+{
+// TE4 2.0 — étape 3 : le brief du matin (outil nouvelleJournee).
+// Tout ce qui est privé (noms, banque, entourage) vient de la base, jamais de ce fichier.
+const J = globalThis.__TE4J;
+
+J.JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+J.MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+J.dateLongue = d => { const x = new Date(d + "T12:00:00Z"); return `${J.JOURS[x.getUTCDay()]} ${x.getUTCDate() === 1 ? "1er" : x.getUTCDate()} ${J.MOIS[x.getUTCMonth()]} ${x.getUTCFullYear()}`; };
+J.joursEntre = (a, b) => Math.round((new Date(b + "T12:00:00Z") - new Date(a + "T12:00:00Z")) / 86400000);
+J.dansPeriode = (d, du, au) => d >= du && d <= (au || du);
+J.norm = s => (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+// ---------- où on est, et ce que la journée permet ----------
+J.contexteDuJour = function (C) {
+  const d = C.date, ville = C.ville || "";
+  const seg = ((C.programme && C.programme.segments) || []).find(s => J.dansPeriode(d, s.du, s.au)) || null;
+  const perso = (C.calendrier || []).find(r => r.type === "perso" && J.dansPeriode(d, r.date_debut, r.date_fin) && (!r.lieu || J.norm(ville).includes(J.norm(r.lieu)) || !ville));
+  const tournoisVille = (C.tournois || []).filter(t => t.ville && J.norm(ville).includes(J.norm(t.ville)) || (t.ville && J.norm(t.ville).includes(J.norm(ville)) && ville));
+  const sesTournois = new Set([...(C.programme && C.programme.tournois && C.programme.tournois.joueur || []), ...(C.programme && C.programme.tournois && C.programme.tournois.partenaire || [])]);
+  const enTournoi = tournoisVille.some(t => sesTournois.has(t.id)) || (seg && seg.contexte === "tournoi");
+  let contexte = C.contexte || (seg && seg.contexte) || (perso ? "vacances" : enTournoi ? "tournoi" : /antibes|cap d'antibes|juan/i.test(ville) ? "maison" : "tournoi");
+  if (C.voyage) contexte = "voyage";
+  const lieux = { tournoi: ["tournoi", "hotel", "restaurant", "ville"], maison: ["maison", "restaurant", "ville"], vacances: ["vacances", "restaurant", "hotel", "ville"], voyage: ["voyage", "hotel"] }[contexte] || ["ville"];
+  const ensemble = C.avecPartenaire !== undefined && C.avecPartenaire !== null ? !!C.avecPartenaire : seg ? seg.partenaire === "ensemble" : true;
+  return { contexte, lieux, ensemble, segment: seg, perso, tournoisVille };
+};
+
+// ---------- les UE ----------
+J.blocUE = function (C, ctx) {
+  const m = J.mPluie(C.ville, J.mois(C.date));
+  const t = J.tirageUE(C.date, C.ville, m);
+  if (!t.ue) return { taille: null, tirage: t };
+  const choix = J.choisirPiste(C.date, t.ue, C.pistes || [], C.ueHistorique || [],
+    { lieux: ctx.lieux, ensemble: ctx.ensemble, partenaire: true, conditions: C.conditions || [] });
+  if (!choix) return { taille: t.ue, tirage: t, piste: null };
+  // des personnes possibles pour la piste (jamais toujours les mêmes)
+  const qui = [];
+  const ent = (C.entourage && C.entourage.personnes) || [];
+  const r = J.PyRandom(`TE4-UE-QUI|${C.date}`);
+  for (const g of choix.piste.qui) {
+    const groupe = { team: "team", team_partenaire: "team_partenaire", famille: "famille" }[g];
+    if (!groupe) continue;
+    const cand = ent.filter(p => p.groupe === groupe && !p.exclu);
+    if (cand.length) qui.push(`${r.choice(cand).nom} (${groupe === "team" ? "ta team" : groupe === "famille" ? "ta famille" : "la team de ta compagne"}), par exemple`);
+  }
+  return { taille: t.ue, tirage: t, piste: choix.piste, secours: choix.secours, qui };
+};
+
+// ---------- les gens à croiser (cercles, présence, pas toujours les mêmes) ----------
+J.surLeSite = function (C) {
+  // encore en lice : ceux qui ont gagné leur dernier match connu du tournoi en cours (ou pas encore joué)
+  const res = { enLice: [], partis: [] };
+  for (const t of (C.tournoisEnCours || [])) {
+    const ms = (C.matchs || []).filter(m => m.tournoi_id === t.id);
+    const derniers = new Map();
+    for (const m of ms.sort((a, b) => (a.ordre || 0) - (b.ordre || 0))) {
+      derniers.set(J.norm(m.joueur_a), [m.joueur_a, m]); derniers.set(J.norm(m.joueur_b), [m.joueur_b, m]);
+    }
+    const moi = new Set((C.exclusSite || []).map(J.norm));
+    for (const [cle, [nom, m]] of derniers) {
+      if (moi.has(cle)) continue;
+      if (J.norm(m.vainqueur) === cle) res.enLice.push({ nom, circuit: t.circuit || m.circuit, tournoi: t.id });
+      else res.partis.push({ nom, circuit: t.circuit || m.circuit, tournoi: t.id, tour: m.tour, ordre: m.ordre });
+    }
+  }
+  return res;
+};
+J.aCroiser = function (C, site) {
+  const cercles = (C.cercles && C.cercles.joueurs) || [];
+  const presents = new Set(site.enLice.map(x => J.norm(x.nom)));
+  // les battus du dernier tour restent un ou deux jours
+  const partisRecents = new Set(site.partis.filter(x => (C.derniersTours || []).includes(x.tour)).map(x => J.norm(x.nom)));
+  const recents = new Map();
+  for (const h of (C.croisesHistorique || []).filter(h => h.date < C.date && J.joursEntre(h.date, C.date) <= 4)) for (const n of h.noms) recents.set(n, (recents.get(n) || 0) + 1);
+  const poids = j => (j.cercle === "proche" ? 10 : j.cercle === "copain" ? 5 : j.cercle === "connaissance" ? 2 : 1) * (j.francais ? 1.5 : 1) * (j.aimeParler ? 1.6 : 1);
+  const candidats = cercles.filter(j => presents.has(J.norm(j.nom)) || partisRecents.has(J.norm(j.nom)) || j.toujoursLa);
+  const autres = site.enLice.filter(x => !cercles.some(j => J.norm(j.nom) === J.norm(x.nom))).map(x => ({ nom: x.nom, cercle: "autre", circuit: x.circuit }));
+  const pool = candidats.concat(autres);
+  const r = J.PyRandom(`TE4-CROISER|${C.date}`), choisis = [];
+  for (let k = 0; k < 3 && pool.length; k++) {
+    const w = pool.map(j => j.cercle === "proche" ? poids(j) : poids(j) / (1 + 2 * (recents.get(j.nom) || 0)));
+    const tot = w.reduce((a, b) => a + b, 0); let x = r.random() * tot, i = 0;
+    while (i < pool.length - 1 && x >= w[i]) { x -= w[i]; i++; }
+    choisis.push(pool.splice(i, 1)[0]);
+  }
+  return choisis;
+};
+
+// ---------- la salle de presse du jour ----------
+J.salleDePresse = function (C, ctx) {
+  const js = (C.journalistes || []).filter(j => !j.data || j.data.actif !== false);
+  if (ctx.contexte !== "tournoi" || !js.length) return null;
+  const semaine = (C.presseHistorique || []).filter(h => h.date < C.date && J.joursEntre(h.date, C.date) < 7);
+  const compte = new Map(); for (const h of semaine) for (const n of h.noms) compte.set(n, (compte.get(n) || 0) + 1);
+  const pays = (C.tournoisEnCours && C.tournoisEnCours[0] && C.tournoisEnCours[0].pays) || "";
+  const enFrance = /France|Monaco/i.test(pays) || /Paris|Monte-Carlo|Monaco|Lyon|Metz/i.test(C.ville);
+  const r = J.PyRandom(`TE4-PRESSE|${C.date}`);
+  const pool = js.filter(j => (compte.get(j.titre) || 0) < 2).map(j => ({ j, w: (j.data && j.data.langue === "fr" ? (enFrance ? 3 : 1.3) : (enFrance ? 1 : 2)) / (1 + (compte.get(j.titre) || 0)) }));
+  const out = [];
+  for (let k = 0; k < 4 && pool.length; k++) {
+    const tot = pool.reduce((a, b) => a + b.w, 0); let x = r.random() * tot, i = 0;
+    while (i < pool.length - 1 && x >= pool[i].w) { x -= pool[i].w; i++; }
+    out.push(pool.splice(i, 1)[0].j);
+  }
+  return { journalistes: out, dejaDeuxFois: [...compte].filter(([, n]) => n >= 2).map(([n]) => n) };
+};
+
+// ---------- la vie du circuit (hors UE) ----------
+J.SUJETS_DEBAT = ["le calendrier trop chargé", "le partage des revenus des Grands Chelems", "l'arbitrage électronique", "la chaleur et les horaires", "les balles qui changent d'un tournoi à l'autre", "les exhibitions de l'Arabie saoudite", "les sessions de nuit", "le temps entre les points", "les tournois obligatoires", "les courts qui se ressemblent tous"];
+J.SUJETS_EXHIB = ["une exhibition à Riyad, organisée par l'Arabie saoudite", "une exhibition de fin d'année en Asie", "une exhibition caritative à New York", "un tournoi par équipes de décembre", "une exhibition sur gazon avant Wimbledon", "une exhibition en Amérique du Sud"];
+J.VIE_PUBLIQUE = ["annonce ses fiançailles", "s'est mariée", "s'est marié", "annonce qu'il va être papa", "annonce une grossesse"];
+J.vieDuCircuit = function (C) {
+  const banque = (C.circuitBanque || []).filter(c => c.rythme);
+  const out = [];
+  const exclus = new Set([...(C.exclusCircuit || [])]);
+  const wta = (C.classementWTA || []).filter(j => !exclus.has(j.nom)), atp = (C.classementATP || []).filter(j => !exclus.has(j.nom));
+  const mois = J.mois(C.date), dec = mois === 12;
+  const deja = new Set((C.circuitHistorique || []).filter(h => J.joursEntre(h.date, C.date) < 60).map(h => h.sujet));
+  for (const c of banque) {
+    let p = c.rythme / 330;
+    if (c.theme === "exhibition") p = dec ? c.rythme * 0.45 / 31 : c.rythme * 0.55 / 334;
+    if (c.theme === "vie-publique" && (dec || mois === 7)) p *= 1.6;
+    const r = J.PyRandom(`TE4-CIRCUIT|${C.date}|${c.id}`);
+    if (r.random() >= p) continue;
+    const pick = (lst, f) => { const l = lst.filter(f).filter(j => !deja.has(j.nom)); return l.length ? r.choice(l) : null; };
+    let ev = null, top = j => j.rang <= 30, top100 = j => j.rang <= 100;
+    switch (c.theme) {
+      case "forfait": { const j = pick(wta, top); if (j) ev = { sujet: j.nom, circuit: "WTA", titre: `${j.nom} déclare forfait pour son prochain tournoi`, effet: "forfait" }; break; }
+      case "pause": { const j = pick(wta, top100); if (j) ev = { sujet: j.nom, circuit: "WTA", titre: `${j.nom} annonce une pause de plusieurs mois`, effet: "pause", semaines: r.choice([6, 8, 10, 12, 16]) }; break; }
+      case "retour": { const abs = (C.circuitHistorique || []).filter(h => h.effet === "pause" && J.joursEntre(h.date, C.date) >= 7 * (h.semaines || 8)).map(h => h.sujet).filter(n => !deja.has(n)); if (abs.length) { const n = r.choice(abs); ev = { sujet: n, circuit: "WTA", titre: `${n} annonce son retour sur le circuit`, effet: "retour" }; } break; }
+      case "retraite": { const j = pick(wta, x => x.age >= 32 && x.rang <= 150); if (j) ev = { sujet: j.nom, circuit: "WTA", titre: `${j.nom} annonce que ${C.date.slice(0, 4)} sera sa dernière saison`, effet: "retraite" }; break; }
+      case "entraineur": { const j = pick(r.random() < 0.5 ? wta : atp, top); if (j) ev = { sujet: j.nom, titre: `${j.nom} se sépare de son entraîneur` }; break; }
+      case "vie-publique": { const j = pick(r.random() < 0.5 ? wta : atp, j2 => j2.rang <= 60); if (j) { const w = wta.includes(j); const v = w ? r.choice(["annonce ses fiançailles", "s'est mariée", "annonce une grossesse"]) : r.choice(["annonce ses fiançailles", "s'est marié", "annonce qu'il va être papa"]); ev = { sujet: j.nom, titre: `${j.nom} ${v}`, effet: v === "annonce une grossesse" ? "pause" : null, semaines: v === "annonce une grossesse" ? 52 : undefined }; } break; }
+      case "incident": { const enLice = (C.siteEnLice || []).filter(x => !exclus.has(x)); if (enLice.length) { const n = r.choice(enLice); ev = { sujet: n, titre: `Incident pendant le match de ${n}`, note: "avec l'arbitre, le public ou une poignée de main ; jamais ses propres matchs (le jeu)" }; } break; }
+      case "tension": { const a = pick(atp.concat(wta), top), b = a && pick((atp.includes(a) ? atp : wta).filter(x => x.nom !== a.nom), top); if (a && b) ev = { sujet: a.nom, titre: `${a.nom} et ${b.nom} se répondent par médias interposés` }; break; }
+      case "debat": ev = { sujet: "debat-" + C.date, titre: `Le débat du moment : ${r.choice(J.SUJETS_DEBAT)}` }; break;
+      case "exhibition": ev = { sujet: "exhib-" + C.date, titre: `Nouvelle exhibition annoncée : ${r.choice(J.SUJETS_EXHIB)}`, note: "une invitation pour lui ou pour elle serait un autre UE" }; break;
+      case "declaration": { const j = pick(atp.concat(wta), top); if (j) ev = { sujet: j.nom, titre: `La phrase de ${j.nom} qui fait réagir`, note: "dans l'esprit de sa fiche, jamais une accusation grave d'un vrai joueur" }; break; }
+      default: break;
+    }
+    if (ev) { ev.type = c.theme; ev.id = c.id; out.push(ev); deja.add(ev.sujet); }
+  }
+  return out.slice(0, 2);
+};
+
+// ---------- les scores qui racontent quelque chose ----------
+J.scoreRemarquable = function (m) {
+  const s = (m.score || "").trim(); if (!s) return null;
+  const sets = s.split(/\s+/).filter(x => /^\d+[\/-]\d+/.test(x)).map(x => { const g = x.match(/^(\d+)[\/-](\d+)(?:\((\d+)\))?/); return [+g[1], +g[2], g[3] !== undefined]; });
+  if (!sets.length) return null;
+  // le score est donné du point de vue du vainqueur
+  const perdus = sets.filter(([a, b]) => a < b).length, tb = sets.filter(x => x[2] || (x[0] + x[1] === 13)).length;
+  if (sets.length === 5 && sets[0][0] < sets[0][1] && sets[1][0] < sets[1][1]) return "remonté de deux sets à rien";
+  if (sets.length >= 3 && sets.slice(0, sets.length - 1).filter(([a, b]) => a < b).length >= 1 && sets.length === 5) return "en cinq sets";
+  if (tb >= 3) return `${tb} jeux décisifs`;
+  if (sets.length >= 2 && sets.every(([a, b]) => b === 0)) return "sans perdre un jeu";
+  if (/ab|abandon/i.test(s)) return "sur abandon";
+  return null;
+};
+
+// ---------- le brief ----------
+J.brief = function (C) {
+  const ctx = J.contexteDuJour(C);
+  const L = [], N = C.noms || {};
+  const ent = (C.entourage && C.entourage.personnes) || [];
+  L.push(`BRIEF DU MATIN — ${J.dateLongue(C.date)} · ${C.ville}${ctx.segment && ctx.segment.titre ? " (" + ctx.segment.titre + ")" : ""}`);
+  L.push("Pour toi seulement : rien de ce brief ne se dit tel quel dans le récit. Ce qui s'est passé dans le chat prime toujours.");
+
+  // météo + UE
+  const meteo = J.meteoDuJour(C.date, C.ville, { canon: C.meteoCanon || {} });
+  const ue = J.blocUE(C, ctx);
+  L.push("");
+  L.push(`MÉTÉO (${C.ville}) : ${meteo.texte}${meteo.normale != null && !meteo.canon ? ` (normale ${meteo.normale} °C)` : ""}${meteo.canicule ? " — canicule : la chaleur se vit (entraînements tôt ou tard, glace aux changements de côté, nuits chaudes)" : ""}.`);
+  L.push(meteo.pluie ? `PLUIE : oui, ${meteo.intensite}, ${meteo.moment} (TENNIS_ET_MONDE § 12). Jamais un UE, pas de bandeau.` : "PLUIE : non.");
+  if (!ue.taille) L.push("UE DU JOUR : aucun. Fin de journée : « UE du jour : aucun ».");
+  else {
+    const band = { PETIT: "🟢🟢PETIT UNEXPECTED EVENT 🟢🟢", GROS: "⚠️⚠️⚠️ GROS UNEXPECTED EVENT⚠️⚠️⚠️", MEGA: "🆘🆘🆘 MEGA UNEXPECTED EVENT 🆘🆘🆘" }[ue.taille];
+    L.push(`UE DU JOUR : ${ue.taille} (bandeau exact : ${band}), à n'importe quel moment de la journée, jamais annoncé.`);
+    if (ue.piste) {
+      L.push(`  La piste : « ${ue.piste.texte} » (${ue.piste.theme} ; ton ${ue.piste.ton}).${ue.piste.note ? " " + ue.piste.note : ""}`);
+      if (ue.qui && ue.qui.length) L.push(`  Qui : ${ue.qui.join(" ; ")}.`);
+      if (ue.secours) L.push(`  Si elle ne tient pas aujourd'hui : « ${ue.secours.texte} »${ue.secours.note ? " (" + ue.secours.note + ")" : ""}.`);
+      L.push("  Tu la racontes avec tes mots, au bon moment. Un UE crée du nouveau (jamais un fait prévu de l'ETAT), touche ma team, ma compagne, ma famille ou moi, et quelqu'un doit décider.");
+    }
+  }
+
+  // le calendrier du jour
+  const cal = (C.calendrier || []).filter(r => r.type !== "tournoi" && (r.date_debut === C.date || (r.date_fin && J.dansPeriode(C.date, r.date_debut, r.date_fin) && r.type === "perso")));
+  if (cal.length) { L.push(""); L.push("AUJOURD'HUI DANS LE CALENDRIER :"); for (const r of cal) L.push(`- ${r.titre}${r.lieu ? " (" + r.lieu + ")" : ""}${r.details && r.details.note ? " — " + r.details.note : ""}`); }
+
+  // programme et ordre de jeu
+  if (C.programmeTexte && C.programmeTexte.length) { L.push(""); L.push("PROGRAMME :"); for (const x of C.programmeTexte) L.push("- " + x); }
+  if (C.odjDemainTexte) { L.push(""); L.push("ORDRE DE JEU DE DEMAIN (il sort à 14h, heure locale : pas avant, ni dans le récit ni ailleurs) :"); L.push(C.odjDemainTexte); }
+
+  // à relire, suspens
+  const ar = (C.arelire || []).filter(a => J.dansPeriode(C.date, a.data.du || "0000", a.data.au || "9999") && (!a.data.rappel || a.data.rappel <= C.date));
+  const relire = ar.filter(a => (a.data.sorte || "relire") === "relire"), suspens = ar.filter(a => a.data.sorte === "suspens");
+  if (relire.length) { L.push(""); L.push("À RELIRE CE MATIN :"); for (const a of relire) L.push("- " + a.texte); }
+  if (suspens.length) { L.push(""); L.push("CE QUI RESTE EN SUSPENS (à faire revenir quand ça a du sens, pas tout d'un coup) :"); for (const a of suspens) L.push("- " + a.texte); }
+
+  // qui est là
+  const ici = ent.filter(p => (p.presence || []).some(s => J.dansPeriode(C.date, s.du, s.au)));
+  if (ici.length || ctx.ensemble !== null) {
+    L.push(""); L.push("QUI EST LÀ :");
+    L.push(`- ${N.partenaireCourt || "Ta compagne"} : ${ctx.ensemble ? "avec toi" : "pas avec toi (téléphone, messages)"}${ctx.segment && ctx.segment.partenaireNote ? " — " + ctx.segment.partenaireNote : ""}.`);
+    const parGroupe = {}; for (const p of ici) (parGroupe[p.groupe] = parGroupe[p.groupe] || []).push(p.court || p.nom);
+    const nomsG = { team: "Ta team", team_partenaire: "Sa team", famille: "Ta famille", famille_partenaire: "Sa famille", amis: "Amis" };
+    for (const [g, l] of Object.entries(parGroupe)) L.push(`- ${nomsG[g] || g} : ${l.join(", ")}.`);
+  }
+
+  // sur le site
+  const site = J.surLeSite(C);
+  const croiser = ctx.contexte === "tournoi" ? J.aCroiser(C, site) : [];
+  if (ctx.contexte === "tournoi" && (site.enLice.length || croiser.length)) {
+    L.push(""); L.push("SUR LE SITE :");
+    if (site.enLice.length) L.push(`- Encore en lice : ${site.enLice.map(x => x.nom).join(", ")}.`);
+    if (croiser.length) L.push(`- À croiser aujourd'hui (des idées, pas des obligations ; jamais en décor) : ${croiser.map(j => j.nom + (j.cercle && j.cercle !== "autre" ? ` (${j.cercle}${j.aimeParler ? ", elle aime bien te parler : un peu de conversation, sans aller plus loin" : ""})` : "")).join(" ; ")}.`);
+  }
+
+  // presse
+  const presse = J.salleDePresse(C, ctx);
+  if (presse) {
+    L.push(""); L.push(`SALLE DE PRESSE (si tu as une conférence) : ${presse.journalistes.map(j => j.titre.includes(" — ") || !(j.data && j.data.media) ? j.titre : `${j.titre} (${j.data.media})`).join(" ; ")}. Les autres questions : d'autres journalistes, vrais ou inventés.${presse.dejaDeuxFois.length ? " Déjà deux fois cette semaine, pas aujourd'hui : " + presse.dejaDeuxFois.join(", ") + "." : ""}`);
+  }
+
+  // le monde
+  const circuit = J.vieDuCircuit(Object.assign({}, C, { siteEnLice: site.enLice.map(x => x.nom) }));
+  if (circuit.length) { L.push(""); L.push("LE CIRCUIT AUJOURD'HUI (on l'apprend par le téléphone ou par quelqu'un ; ça ne devient un UE que si ça touche ta compagne) :"); for (const e of circuit) L.push(`- ${e.titre}${e.note ? " (" + e.note + ")" : ""}.`); }
+  const remarquables = (C.matchsRecents || []).map(m => ({ m, r: J.scoreRemarquable(m) })).filter(x => x.r).slice(0, 4);
+  if (remarquables.length) { L.push(""); L.push("DES SCORES QUI RACONTENT QUELQUE CHOSE (le déroulé s'invente à partir du score, quand quelqu'un en parle) :"); for (const { m, r } of remarquables) L.push(`- ${m.vainqueur} bat ${m.vainqueur === m.joueur_a ? m.joueur_b : m.joueur_a} ${m.score} : ${r}.`); }
+  const tel = (C.actuDuJour || []).slice(0, 6);
+  if (tel.length) { L.push(""); L.push("DANS LE TÉLÉPHONE AUJOURD'HUI (ce que tu peux lire, à son heure) :"); for (const a of tel) L.push(`- ${a.quand.slice(11)} ${a.titre}`); }
+  const tf = (C.aFaireTE4 || []).filter(x => x.date <= C.date && !x.fait);
+  if (tf.length) { L.push(""); L.push("À FAIRE DANS TE4 (une ligne hors-jeu pour Lucas, une seule fois) :"); for (const x of tf) L.push("- " + x.texte); }
+
+  return {
+    texte: L.join("\n"),
+    journee: {
+      date: C.date, ville: C.ville, contexte: ctx.contexte, ensemble: ctx.ensemble,
+      meteo: { texte: meteo.texte, tmax: meteo.tmax, pluie: meteo.pluie, intensite: meteo.intensite, canicule: meteo.canicule },
+      ue: ue.taille ? { taille: ue.taille, id: ue.piste && ue.piste.id, theme: ue.piste && ue.piste.theme, ton: ue.piste && ue.piste.ton, secours: ue.secours && ue.secours.id } : null,
+      croises: croiser.map(j => j.nom), presse: presse ? presse.journalistes.map(j => j.titre) : [],
+      circuit: circuit, remarquables: remarquables.map(x => x.m.id)
+    }
+  };
+};
+}
+// --- 05-ordre-de-jeu.js ---
+{
+// TE4 2.0 — étape 3 : programme des tournois, tableaux, ordre de jeu, et la simulation WTA du jour.
+// Les dates viennent du PROGRAMME DÉTAILLÉ du CALENDRIER (2027) ; le reste suit TENNIS_ET_MONDE § 11.
+const J = globalThis.__TE4J;
+
+// ---------- 1. Les programmes (2027) : tour -> jours ----------
+const P = (o) => o;
+J.PROGRAMMES = {
+  "roland-garros": P({ ATP: { R1: ["2027-05-23", "2027-05-25"], R2: ["2027-05-26", "2027-05-27"], R3: ["2027-05-28", "2027-05-29"], R4: ["2027-05-30", "2027-05-31"], QF: ["2027-06-01", "2027-06-02"], SF: ["2027-06-04"], F: ["2027-06-06"] },
+    WTA: { R1: ["2027-05-23", "2027-05-25"], R2: ["2027-05-26", "2027-05-27"], R3: ["2027-05-28", "2027-05-29"], R4: ["2027-05-30", "2027-05-31"], QF: ["2027-06-01", "2027-06-02"], SF: ["2027-06-03"], F: ["2027-06-05"] },
+    heures: { SF: { ATP: ["14:30", "19:00"], WTA: ["15:00"] }, F: { ATP: ["15:00"], WTA: ["15:00"] } }, nuitJusquA: "2027-06-02" }),
+  "wimbledon": P({ ATP: { R1: ["2027-06-28", "2027-06-29"], R2: ["2027-06-30", "2027-07-01"], R3: ["2027-07-02", "2027-07-03"], R4: ["2027-07-04", "2027-07-05"], QF: ["2027-07-06", "2027-07-07"], SF: ["2027-07-09"], F: ["2027-07-11"] },
+    WTA: { R1: ["2027-06-28", "2027-06-29"], R2: ["2027-06-30", "2027-07-01"], R3: ["2027-07-02", "2027-07-03"], R4: ["2027-07-04", "2027-07-05"], QF: ["2027-07-06", "2027-07-07"], SF: ["2027-07-08"], F: ["2027-07-10"] } }),
+  "montreal": P({ ATP: { R1: ["2027-08-01", "2027-08-04"], R2: ["2027-08-03", "2027-08-04"], R3: ["2027-08-05", "2027-08-06"], R4: ["2027-08-07", "2027-08-08"], QF: ["2027-08-09", "2027-08-10"], SF: ["2027-08-11"], F: ["2027-08-12"] },
+    WTA: { R1: ["2027-08-01", "2027-08-02"], R2: ["2027-08-03", "2027-08-04"], R3: ["2027-08-05", "2027-08-06"], R4: ["2027-08-07", "2027-08-08"], QF: ["2027-08-09", "2027-08-10"], SF: ["2027-08-11"], F: ["2027-08-12"] } }),
+  "cincinnati": P({ ATP: { R1: ["2027-08-12", "2027-08-14"], R2: ["2027-08-14", "2027-08-15"], R3: ["2027-08-16", "2027-08-17"], R4: ["2027-08-18"], QF: ["2027-08-19", "2027-08-20"], SF: ["2027-08-21"], F: ["2027-08-22"] },
+    WTA: { R1: ["2027-08-12", "2027-08-14"], R2: ["2027-08-14", "2027-08-15"], R3: ["2027-08-16", "2027-08-17"], R4: ["2027-08-18"], QF: ["2027-08-19", "2027-08-20"], SF: ["2027-08-21"], F: ["2027-08-22"] } }),
+  "us-open": P({ ATP: { R1: ["2027-08-29", "2027-08-31"], R2: ["2027-09-01", "2027-09-02"], R3: ["2027-09-03", "2027-09-04"], R4: ["2027-09-05", "2027-09-06"], QF: ["2027-09-07", "2027-09-08"], SF: ["2027-09-10"], F: ["2027-09-12"] },
+    WTA: { R1: ["2027-08-29", "2027-08-31"], R2: ["2027-09-01", "2027-09-02"], R3: ["2027-09-03", "2027-09-04"], R4: ["2027-09-05", "2027-09-06"], QF: ["2027-09-07", "2027-09-08"], SF: ["2027-09-09"], F: ["2027-09-11"] } })
+};
+J.cleProgramme = id => { const s = J.norm(id); return Object.keys(J.PROGRAMMES).find(k => s.includes(k)) || null; };
+
+// ---------- 2. Les courts (les vrais noms seulement quand on les connaît ; sinon des noms simples) ----------
+J.COURTS = {
+  "roland-garros": { courts: [{ nom: "Philippe-Chatrier", toit: true, debut: "11:00", nuit: "20:15", places: 3 }, { nom: "Suzanne-Lenglen", toit: true, debut: "11:00", places: 4 }, { nom: "Simonne-Mathieu", debut: "11:00", places: 4 }, { nom: "Court 14", debut: "11:00", places: 4 }, { nom: "Court 7", debut: "11:00", places: 4 }, { nom: "Court 6", debut: "11:00", places: 4 }] },
+  "wimbledon": { courts: [{ nom: "Centre Court", toit: true, debut: "13:30", places: 3 }, { nom: "No.1 Court", toit: true, debut: "13:00", places: 3 }, { nom: "No.2 Court", debut: "11:00", places: 4 }, { nom: "No.3 Court", debut: "11:00", places: 4 }, { nom: "Court 12", debut: "11:00", places: 4 }, { nom: "Court 18", debut: "11:00", places: 4 }] },
+  "us-open": { courts: [{ nom: "Arthur Ashe Stadium", toit: true, debut: "12:00", nuit: "19:00", places: 2 }, { nom: "Louis Armstrong Stadium", toit: true, debut: "11:00", nuit: "19:00", places: 3 }, { nom: "Grandstand", debut: "11:00", places: 4 }, { nom: "Court 17", debut: "11:00", places: 4 }, { nom: "Court 5", debut: "11:00", places: 4 }] },
+  "berlin": { courts: [{ nom: "Steffi-Graf-Stadion", debut: "11:00", places: 4 }, { nom: "Court 1", debut: "11:00", places: 4 }, { nom: "Court 2", debut: "11:00", places: 4 }] },
+  "eastbourne": { courts: [{ nom: "Centre Court", debut: "11:00", places: 4 }, { nom: "Court 1", debut: "11:00", places: 4 }, { nom: "Court 2", debut: "11:00", places: 4 }] },
+  "defaut": { courts: [{ nom: "Court central", debut: "11:00", nuit: "19:00", places: 3 }, { nom: "Court 1", debut: "11:00", places: 4 }, { nom: "Court 2", debut: "11:00", places: 4 }, { nom: "Court 3", debut: "11:00", places: 4 }] }
+};
+J.courtsDe = id => J.COURTS[J.cleProgramme(id) || ""] || J.COURTS[Object.keys(J.COURTS).find(k => J.norm(id).includes(k)) || ""] || J.COURTS.defaut;
+
+// ---------- 3. Les tours d'un tableau ----------
+J.toursDe = taille => { const n = Math.round(Math.log2(taille)); return Array.from({ length: n }, (_, i) => i === n - 1 ? "F" : i === n - 2 ? "SF" : i === n - 3 ? "QF" : "R" + (i + 1)); };
+J.TOUR_BASE = { T1: "R1", T2: "R2", T3: "R3", "8e": "R4", QF: "QF", SF: "SF", F: "F", R1: "R1", R2: "R2", R3: "R3", R4: "R4" };
+// le système fixe d'une semaine (T&M § 11) : la finale le dimanche, les demies le samedi, les quarts le vendredi, le reste du lundi au jeudi
+J.programmeSemaine = function (lundi, taille) {
+  const tours = J.toursDe(taille), out = {};
+  const fin = { F: [6], SF: [5], QF: [4] };
+  const avant = tours.filter(t => !fin[t]);
+  const jours = avant.length === 1 ? [[0, 1, 2]] : avant.length === 2 ? [[0, 1], [2, 3]] : avant.length === 3 ? [[0, 1], [2], [3]] : avant.map((_, i) => [Math.min(i, 3)]);
+  avant.forEach((t, i) => { out[t] = jours[i].map(k => J.addDays(lundi, k)); });
+  for (const t of ["QF", "SF", "F"]) if (tours.includes(t)) out[t] = fin[t].map(k => J.addDays(lundi, k));
+  return out;
+};
+J.programmeDe = function (tournoi, circuit) {
+  const k = J.cleProgramme(tournoi.id || tournoi.nom || "");
+  if (k && J.PROGRAMMES[k][circuit]) return J.PROGRAMMES[k][circuit];
+  return J.programmeSemaine(tournoi.date_debut, tournoi.taille || 32);
+};
+J.toursDuJour = function (prog, date) {
+  const out = [];
+  for (const [tour, jours] of Object.entries(prog)) {
+    const deb = jours[0], fin = jours[jours.length - 1];
+    if (date >= deb && date <= fin) {
+      const n = J.joursEntre(deb, fin) + 1, k = J.joursEntre(deb, date);
+      out.push({ tour, partie: k, nbJours: n });
+    }
+  }
+  return out;
+};
+
+// ---------- 4. Les matchs d'un tour, depuis un tableau ----------
+// tableau = { taille, slots:[nom|"BYE"|null], resultats:{ "R2-3": { vainqueur, score, ... } } }
+J.joueursDuTour = function (tab, tour) {
+  const tours = J.toursDe(tab.taille), k = tours.indexOf(tour);
+  let ent = tab.slots.slice(), lab = ent.map(x => x || "à déterminer");
+  for (let r = 0; r < k; r++) {
+    const t = tours[r], next = [], nl = [];
+    for (let i = 0; i < ent.length / 2; i++) {
+      const a = ent[2 * i], b = ent[2 * i + 1], res = tab.resultats[`${t}-${i}`];
+      const v = a === "BYE" ? b : b === "BYE" ? a : res ? res.vainqueur : null;
+      next.push(v); nl.push(v || (a && b ? `vainqueur de ${lab[2 * i]} / ${lab[2 * i + 1]}` : "à déterminer"));
+    }
+    ent = next; lab = nl;
+  }
+  const m = [];
+  for (let i = 0; i < ent.length / 2; i++) {
+    const a = ent[2 * i], b = ent[2 * i + 1];
+    if (a === "BYE" || b === "BYE") continue;
+    m.push({ tour, i, a, b, aLabel: a || lab[2 * i], bLabel: b || lab[2 * i + 1], res: tab.resultats[`${tour}-${i}`] || null });
+  }
+  return m;
+};
+// en Grand Chelem, la moitié haute joue le premier jour du tour, la moitié basse le lendemain
+J.matchsDuJour = function (tab, prog, date) {
+  const out = [];
+  for (const { tour, partie, nbJours } of J.toursDuJour(prog, date)) {
+    const ms = J.joueursDuTour(tab, tour), n = ms.length;
+    if (nbJours === 1 || n <= 1) out.push(...ms);
+    else { const par = Math.ceil(n / nbJours); out.push(...ms.slice(partie * par, (partie + 1) * par)); }
+  }
+  return out;
+};
+// un tableau ATP de la base (ordre = position dans tout le tableau, tours T1, T2… ou R1…)
+J.tableauDepuisBase = function (taille, matchs) {
+  const tours = J.toursDe(taille), slots = new Array(taille).fill(null), res = {};
+  const off = []; let o = 0; for (const t of tours) { off.push(o); o += taille / Math.pow(2, tours.indexOf(t) + 1); }
+  for (const m of matchs) {
+    const t = J.TOUR_BASE[m.tour] || m.tour, k = tours.indexOf(t); if (k < 0 || m.ordre == null) continue;
+    const i = m.ordre - off[k]; if (i < 0) continue;
+    res[`${t}-${i}`] = { vainqueur: m.vainqueur, score: m.score, id: m.id };
+    if (k === 0) { slots[2 * i] = m.joueur_a; slots[2 * i + 1] = m.joueur_b; }
+  }
+  return { taille, slots, resultats: res };
+};
+
+// ---------- 5. L'ordre de jeu ----------
+J.dureeEstimee = (circuit, tour, gc) => circuit === "ATP" ? (gc ? 165 : 100) : 95;
+J.hm = m => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+J.mn = h => { const [a, b] = h.split(":").map(Number); return a * 60 + b; };
+// matchs = [{ circuit, tour, a, b, i, rangA, rangB, vedette }] ; vedette : le joueur et sa compagne passent d'abord
+J.ordreDeJeu = function (tournoiId, date, matchs, opts) {
+  opts = opts || {};
+  const C = J.courtsDe(tournoiId).courts, prog = J.PROGRAMMES[J.cleProgramme(tournoiId) || ""] || {};
+  const gc = !!J.cleProgramme(tournoiId) && ["roland-garros", "wimbledon", "us-open"].includes(J.cleProgramme(tournoiId));
+  const nuit = C[0].nuit && (!prog.nuitJusquA || date <= prog.nuitJusquA);
+  const score = m => (m.vedette ? 1000 : 0) + (m.local ? 40 : 0) + 200 / Math.min(m.rangA || 300, m.rangB || 300) + 100 / Math.max(m.rangA || 300, m.rangB || 300) + ({ F: 300, SF: 200, QF: 100, R4: 40 }[m.tour] || 0);
+  const tries = matchs.slice().sort((x, y) => score(y) - score(x));
+  const grille = C.map(c => ({ court: c.nom, debut: c.debut, nuit: null, matchs: [] }));
+  const r = J.PyRandom(`TE4-ODJ|${tournoiId}|${date}`);
+  // la session de nuit : le plus gros match du joueur ATP (souvent celui du joueur), pas celui de la compagne s'ils jouent le même jour
+  if (nuit && tries.length >= 2 && tries.some(m => m.circuit === "ATP")) {
+    const k = tries.findIndex(m => m.circuit === "ATP" && (m.vedette || !tries.some(x => x.vedette && x.circuit === "ATP")));
+    if (k >= 0 && (opts.nuitPour ? tries[k].vedette : true)) { grille[0].nuit = Object.assign({ pasAvant: C[0].nuit }, tries[k]); tries.splice(k, 1); }
+  }
+  // les heures fixées par le programme (demies, finales) ; peu de matchs : on remplit d'abord les grands courts, sans tout mettre sur un seul
+  const heures = (prog.heures || {});
+  const nbCourts = Math.min(C.length, Math.max(2, Math.ceil(tries.length / 3))), cap = Math.ceil(tries.length / nbCourts);
+  for (const m of tries) {
+    const fixe = heures[m.tour] && heures[m.tour][m.circuit];
+    if (fixe) { const pris = grille[0].matchs.filter(x => x.circuit === m.circuit && x.tour === m.tour).length; grille[0].matchs.push(Object.assign({ pasAvant: fixe[Math.min(pris, fixe.length - 1)] }, m)); continue; }
+    // le meilleur court libre, en évitant que le joueur et sa compagne jouent en même temps
+    let mis = false;
+    for (let c = 0; c < C.length && !mis; c++) {
+      if (grille[c].matchs.length >= Math.min(C[c].places, Math.max(cap, 1)) || c >= nbCourts) continue;
+      if (m.vedette && grille.some((g, gi) => gi !== c && g.matchs.length === grille[c].matchs.length && g.matchs.some(x => x.vedette))) continue;
+      grille[c].matchs.push(m); mis = true;
+    }
+    if (!mis) { const c = grille.reduce((b, g, i) => g.matchs.length < grille[b].matchs.length ? i : b, 0); grille[c].matchs.push(m); }
+  }
+  // la vedette ouvre rarement la journée : deuxième ou troisième match de son court
+  for (const g of grille) {
+    const k = g.matchs.findIndex(m => m.vedette && !m.pasAvant);
+    if (k === 0 && g.matchs.length >= 2) { const to = Math.min(g.matchs.length - 1, r.choice([1, 1, 2])); const [v] = g.matchs.splice(0, 1); g.matchs.splice(to, 0, v); }
+  }
+  // les heures : « pas avant » pour la première rotation, puis « suivi de » ; une heure estimée garde la suite cohérente
+  for (const g of grille) {
+    let t = J.mn(g.debut);
+    if (g.matchs.some(m => m.pasAvant)) g.matchs.sort((x, y) => (x.pasAvant ? J.mn(x.pasAvant) : 0) - (y.pasAvant ? J.mn(y.pasAvant) : 0));
+    g.matchs.forEach((m, k) => {
+      if (m.pasAvant) t = Math.max(t, J.mn(m.pasAvant));
+      else if (k > 0 && (m.vedette || r.random() < 0.35)) { const pa = Math.ceil(t / 30) * 30; m.pasAvant = J.hm(pa); t = pa; }
+      m.debutEstime = J.hm(t);
+      t += (m.duree || J.dureeEstimee(m.circuit, m.tour, gc)) + 15;
+    });
+  }
+  return { tournoi: tournoiId, date, publie: J.addDays(date, -1) + " 14:00", grille };
+};
+J.odjTexte = function (odj, noms) {
+  const L = [];
+  for (const g of odj.grille) {
+    if (!g.matchs.length && !g.nuit) continue;
+    const ms = g.matchs.map((m, k) => `${k === 0 ? (m.pasAvant || g.debut) : m.pasAvant ? "pas avant " + m.pasAvant : "suivi de"} — ${m.a} – ${m.b} (${m.circuit} ${m.tour})`);
+    if (g.nuit) ms.push(`session de nuit, pas avant ${g.nuit.pasAvant} — ${g.nuit.a} – ${g.nuit.b} (${g.nuit.circuit} ${g.nuit.tour})`);
+    L.push(`${g.court} : ${ms.join(" ; ")}`);
+  }
+  return L.join("\n");
+};
+
+// ---------- 6. Un tableau WTA créé par le serveur (au lancement) ----------
+J.TAILLES_WTA = { "GRAND CHELEM": 128, "WTA 1000": 96, "WTA 500": 32, "WTA 250": 32 };
+J.creerTableau = function (tournoiId, entrants, classement, opts) {
+  opts = opts || {};
+  const r = J.PyRandom(`TE4-TIRAGE|${tournoiId}`);
+  const absentes = new Set(opts.absentes || []);
+  const dispo = classement.filter(j => !absentes.has(j.nom)).sort((a, b) => a.rang - b.rang);
+  const B = Math.pow(2, Math.ceil(Math.log2(entrants))), byes = B - entrants;
+  const nbTetes = entrants >= 96 ? 32 : entrants >= 48 ? 16 : entrants >= 24 ? 8 : 4;
+  const directes = dispo.slice(0, entrants), tetes = directes.slice(0, nbTetes);
+  const slots = new Array(B).fill(null), pos = J.positionsTetes(B, nbTetes, r);
+  tetes.forEach((j, k) => { slots[pos[k]] = j.nom; if (k < byes) slots[pos[k] % 2 === 0 ? pos[k] + 1 : pos[k] - 1] = "BYE"; });
+  const reste = directes.slice(nbTetes).map(j => j.nom);
+  for (let k = reste.length - 1; k > 0; k--) { const x = r.randbelow(k + 1);[reste[k], reste[x]] = [reste[x], reste[k]]; }
+  let q = 0; for (let k = 0; k < B; k++) if (slots[k] === null) slots[k] = reste[q++] || "BYE";
+  return { tournoi: tournoiId, taille: B, entrants, slots, tetes: tetes.map(j => j.nom), resultats: {}, cree: true };
+};
+J.positionsTetes = function (taille, n, r) {
+  const ord = [0, taille - 1];
+  const grp = (nb) => { const out = []; const pas = taille / nb; for (let k = 0; k < nb; k++) out.push(k % 2 === 0 ? k * pas : k * pas + pas - 1); return out; };
+  for (let g = 4; g <= n; g *= 2) {
+    const cand = grp(g).filter(p => !ord.includes(p));
+    for (let k = cand.length - 1; k > 0; k--) { const x = r.randbelow(k + 1);[cand[k], cand[x]] = [cand[x], cand[k]]; }
+    ord.push(...cand);
+  }
+  return ord.slice(0, n);
+};
+
+// ---------- 7. La simulation WTA du jour (jamais le match de la compagne) ----------
+J.SURFACE = { "Iga Swiatek": { terre: 40, gazon: -20 }, "Iga Świątek": { terre: 40, gazon: -20 }, "Elena Rybakina": { gazon: 30, terre: -10 } };
+J.modificateurs = function (nom, ctx) {
+  const m = {}, j = ctx.joueuses[nom] || {};
+  const s = (J.SURFACE[nom] || {})[ctx.surface]; if (s) m.surface = s;
+  if (j.forme) m.forme = j.forme;
+  if (j.fatigue) m.fatigue = j.fatigue;
+  if (j.pays && ctx.pays && j.pays === ctx.pays) m.domicile = 10;
+  if (j.age && j.age >= 30) m.declin = J.declin(nom, j.age);
+  if (j.age && j.age <= 23 && j.rangPot) m.potentiel = J.potentiel(nom, j.rangPot, j.points || ["rang", j.rang || 150]);
+  return m;
+};
+J.simulerJour = function (tab, prog, date, ville, ctx) {
+  const ms = J.matchsDuJour(tab, prog, date), out = [];
+  for (const m of ms) {
+    if (m.res || !m.a || !m.b) continue;
+    if (ctx.partenaire && (m.a === ctx.partenaire || m.b === ctx.partenaire)) { out.push({ cle: `${m.tour}-${m.i}`, a: m.a, b: m.b, attente: "le match de la compagne (son propre outil)" }); continue; }
+    const ja = ctx.joueuses[m.a] || {}, jb = ctx.joueuses[m.b] || {};
+    const ba = J.blessure(date, ville, m.tour, m.a, ja.age || 25, ja.charge || 0, ja.rechute || 0);
+    const bb = J.blessure(date, ville, m.tour, m.b, jb.age || 25, jb.charge || 0, jb.rechute || 0);
+    let res;
+    if (ba && ba[0] === "forfait") res = { vainqueur: m.b, perdant: m.a, score: "w.o.", texte: `${m.b} bat ${m.a} par forfait`, forfait: m.a, blessure: ba };
+    else if (bb && bb[0] === "forfait") res = { vainqueur: m.a, perdant: m.b, score: "w.o.", texte: `${m.a} bat ${m.b} par forfait`, forfait: m.b, blessure: bb };
+    else {
+      const ma = J.modificateurs(m.a, ctx), mb = J.modificateurs(m.b, ctx);
+      if (ba && ba[0] === "gêne") ma.blessure = ba[1];
+      if (bb && bb[0] === "gêne") mb.blessure = bb[1];
+      const ab = ba && ba[0] === "abandon" ? m.a : bb && bb[0] === "abandon" ? m.b : null;
+      res = J.match(date, ville, m.tour, m.a, ja.points || ["rang", ja.rang || 150], ma, m.b, jb.points || ["rang", jb.rang || 150], mb, ab, false, ctx.regles || null);
+      res.blessure = ab === m.a ? ba : ab === m.b ? bb : null;
+      res.duree = J.dureeMatch(res);
+    }
+    // qui sort blessée (forfait, abandon, ou gêne qui laisse des semaines d'arrêt)
+    res.blesses = [[m.a, ba], [m.b, bb]].filter(([, x]) => x && x[2] > 0).map(([nom, x]) => ({ nom, type: x[0], semaines: x[2] }));
+    tab.resultats[`${m.tour}-${m.i}`] = { vainqueur: res.vainqueur, score: res.score, ref: res.ref, date };
+    out.push(Object.assign({ cle: `${m.tour}-${m.i}`, tour: m.tour, a: m.a, b: m.b }, res));
+  }
+  return out;
+};
+
+// les heures des matchs simulés, d'après l'ordre de jeu du jour (publié la veille) : début, fin, court
+J.heuresDuJour = function (resultats, grille, defaut) {
+  const fin = new Map(), parCourt = {};
+  const cle = m => J.norm(m.a) + "|" + J.norm(m.b);
+  for (const g of grille || []) {
+    let t = J.mn(g.debut);
+    for (const m of g.matchs.concat(g.nuit ? [g.nuit] : [])) {
+      if (m === g.nuit) t = Math.max(t, J.mn(g.nuit.pasAvant));
+      else if (m.pasAvant) t = Math.max(t, J.mn(m.pasAvant));
+      const r = resultats.find(x => cle(x) === cle(m) || (J.norm(x.a) === J.norm(m.b) && J.norm(x.b) === J.norm(m.a)));
+      const d = r && r.duree ? r.duree : J.dureeEstimee(m.circuit, m.tour, false);
+      if (r) { r.court = g.court; r.debut = J.hm(t); r.fin = J.hm(t + d); }
+      t += d + 15;
+    }
+  }
+  let t = J.mn(defaut || "11:00");
+  for (const r of resultats) if (!r.fin && !r.attente) { r.court = r.court || "Court annexe"; r.debut = J.hm(t); r.fin = J.hm(t + (r.duree || 100)); t += 40; }
+  return resultats;
+};
+}
+// --- 06-outil.js ---
+{
+// TE4 2.0 — étape 3 : l'outil nouvelleJournee (lit la base, prépare la journée, l'enregistre, renvoie le brief).
+const J = globalThis.__TE4J;
+
+J.VILLE_LIEU = { "Roland-Garros": "Paris", "Queen’s": "Londres", "Queen's": "Londres", "Wimbledon": "Londres", "US Open": "New York", "US OPEN": "New York",
+  "The Tennis Invitational (sur invitation)": "Londres", "Washington DC": "Washington", "Hamburg": "Hambourg", "Monte-Carlo": "Monaco" };
+J.villeTournoi = c => J.VILLE_LIEU[c.lieu] || J.VILLE_LIEU[c.titre] || c.lieu || c.titre || "";
+J.memeVille = (a, b) => { const x = J.norm(a), y = J.norm(b); return !!x && !!y && (x.includes(y) || y.includes(x) || (x === "londres" && y === "wimbledon") || (x === "wimbledon" && y === "londres")); };
+J.slug = s => J.norm(s).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+// la ligne de base_tournois d'un tournoi du calendrier (même circuit, même année, même nom ou même ville)
+J.tournoiBase = function (cal, tournois) {
+  const an = +cal.date_debut.slice(0, 4), circ = cal.circuit;
+  const cands = tournois.filter(t => t.circuit === circ && t.annee === an);
+  const s1 = J.slug(cal.titre), s2 = J.slug(J.villeTournoi(cal));
+  return cands.find(t => t.id === `${circ.toLowerCase()}-${an}-${s1}`) || cands.find(t => J.slug(t.nom).includes(s1) || s1.includes(J.slug(t.nom))) || cands.find(t => J.slug(t.nom).includes(s2)) || null;
+};
+J.tailleDe = (cal, base) => (base && base.taille) || ({ "GRAND CHELEM": 128, "MASTERS 1000": 96, "WTA 1000": 96, "ATP 500": 32, "WTA 500": 32, "ATP 250": 28, "WTA 250": 32 }[(cal.details && cal.details.categorie) || ""] || 32);
+
+J.nouvelleJournee = async function (code, args, rpc) {
+  const date = String(args.date || "").trim(), ville = String(args.ville || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !ville) throw new Error("date (AAAA-MM-JJ) et ville (où Lucas se réveille) sont obligatoires");
+  const X = await rpc("gpt_jour_contexte", { code, jour: date });
+  const F = X.fiches || [], par = t => F.filter(f => f.type === t), une = t => (par(t)[0] || {}).data || null;
+  const deja = F.find(f => f.type === "journee" && f.id === "journee-" + date);
+  if (deja && deja.data && deja.data.brief && !args.refaire && J.norm(deja.data.ville) === J.norm(ville)) return { brief: deja.data.brief, deja_prepare: true };
+  const reglages = une("reglages-jour") || {}, noms = une("noms") || {}, programme = une("programme") || {};
+  const journees = par("journee").filter(f => f.id < "journee-" + date).map(f => f.data).filter(Boolean);
+
+  // les tournois en cours dans la ville (aujourd'hui et demain)
+  const cal = (X.calendrier || []).filter(c => c.type === "tournoi" && J.memeVille(J.villeTournoi(c), ville));
+  const enCours = d => cal.filter(c => c.date_debut <= d && (c.date_fin || c.date_debut) >= d);
+  const lignes = enCours(date).concat(enCours(J.addDays(date, 1)).filter(c => !enCours(date).includes(c)));
+  const bases = lignes.map(c => ({ cal: c, base: J.tournoiBase(c, X.tournois || []) }));
+  const ids = bases.filter(x => x.base).map(x => x.base.id);
+  const matchs = ids.length ? (await rpc("gpt_jour_matchs", { code, tournois: ids })) || [] : [];
+
+  const vedettes = new Set([noms.joueur, noms.partenaire].filter(Boolean));
+  const rangDe = {}; for (const j of (X.classementATP || []).concat(X.classementWTA || [])) rangDe[J.norm(j.nom)] = j.rang;
+  const paysTournoi = /Paris|Monaco|Lyon|Metz/i.test(ville) ? "France" : null;
+  const fichesOut = [], actuOut = [], matchsOut = [], programmeTexte = [];
+  let odjDemainTexte = "";
+  const tournoisEnCours = [], blessures = [];
+
+  for (const { cal: c, base } of bases) {
+    let tab = (par("tableau").find(f => f.id === "tableau-" + c.id) || {}).data || null;
+    // après le lancement, le serveur tire lui-même les tableaux WTA des tournois de la compagne et du joueur
+    const suivis = new Set([...(programme.tournois && programme.tournois.partenaire || []), ...(programme.tournois && programme.tournois.joueur || [])]);
+    // absentes : en pause, blessées (la simulation), ou retirées par l'utilisateur
+    const absentes = new Set(reglages.absentes || []);
+    for (const j of journees) {
+      for (const e of (j.circuit || [])) if (e.effet === "pause" && J.joursEntre(j.date, date) < 7 * (e.semaines || 8)) absentes.add(e.sujet);
+      for (const bl of (j.blessures || [])) if (J.joursEntre(j.date, date) < 7 * bl.semaines) absentes.add(bl.nom);
+    }
+    if (!tab && reglages.wta && c.circuit === "WTA" && suivis.has(c.id) && !base) tab = J.creerTableau(c.id, J.tailleDe(c, null), X.classementWTA || [], { absentes: [...absentes].filter(n => n !== noms.partenaire) });
+    tab = tab || (base ? J.tableauDepuisBase(J.tailleDe(c, base) >= 96 ? 128 : J.tailleDe(c, base) > 32 ? 64 : 32, matchs.filter(m => m.tournoi_id === base.id)) : null);
+    if (tab && tab.cree && !fichesOut.some(f => f.id === "tableau-" + c.id)) fichesOut.push({ id: "tableau-" + c.id, type: "tableau", titre: "Tableau " + c.titre, data: tab });
+    if (!tab) continue;
+    tournoisEnCours.push({ id: base ? base.id : c.id, cal: c.id, circuit: c.circuit, pays: paysTournoi });
+    const prog = J.programmeDe(Object.assign({ id: c.id, taille: tab.entrants || tab.taille }, c), c.circuit);
+    // la simulation WTA du jour (seulement après le lancement : réglage « wta »)
+    if (reglages.wta && c.circuit === "WTA" && tab.cree) {
+      const joueuses = {}; for (const j of (X.classementWTA || [])) joueuses[j.nom] = { points: j.points, rang: j.rang, age: j.age, pays: j.pays };
+      const res = J.simulerJour(tab, prog, date, J.villeTournoi(c), { joueuses, surface: /gazon/i.test((c.details || {}).surface || "") ? "gazon" : /terre/i.test((c.details || {}).surface || "") ? "terre" : "dur", partenaire: noms.partenaire, pays: paysTournoi, regles: reglages.regles || null });
+      for (const x of res) for (const bl of (x.blesses || [])) blessures.push(bl);
+      const odjAuj = par("odj").find(f => f.data && f.data.date === date && f.data.tournoi === c.id);
+      J.heuresDuJour(res, odjAuj && odjAuj.data.grille, "11:00");
+      fichesOut.push({ id: `resultats-${c.id}-${date}`, type: "resultats-jour", titre: `Résultats ${c.titre} ${date}`, data: { date, tournoi: c.id, circuit: "WTA", matchs: res } });
+      // les résultats d'hier passent dans les matchs de la base (le téléphone les montre partout)
+      const hier = par("resultats-jour").find(f => f.data && f.data.date === J.addDays(date, -1) && f.data.tournoi === c.id);
+      for (const x of (hier && hier.data.matchs) || []) if (x.vainqueur) matchsOut.push({ id: `${c.id}-${x.cle}`, tournoi_id: c.id, circuit: "WTA", tour: x.tour, ordre: null, date: J.addDays(date, -1), joueur_a: x.a, joueur_b: x.b, vainqueur: x.vainqueur, score: x.score, ref: x.ref || null, stats: { duree: x.duree || null, simulation: true } });
+    }
+    // l'ordre de jeu de demain
+    const demain = J.addDays(date, 1);
+    if ((c.date_fin || c.date_debut) >= demain) {
+      const ms = J.matchsDuJour(tab, prog, demain).filter(m => !m.res);
+      if (ms.length) {
+        const liste = ms.map(m => ({ circuit: c.circuit, tour: m.tour, i: m.i, a: m.aLabel, b: m.bLabel, vedette: vedettes.has(m.a) || vedettes.has(m.b), rangA: rangDe[J.norm(m.a)], rangB: rangDe[J.norm(m.b)] }));
+        fichesOut.push({ id: `odj-${c.id}-${demain}`, type: "odj", titre: `Ordre de jeu ${c.titre} ${demain}`, data: { date: demain, tournoi: c.id, circuit: c.circuit, ville: J.villeTournoi(c), matchs: liste } });
+      }
+    }
+  }
+  // un seul ordre de jeu par site (les deux circuits ensemble) : on regroupe les matchs de demain
+  const odjs = fichesOut.filter(f => f.type === "odj");
+  if (odjs.length) {
+    const tous = odjs.flatMap(f => f.data.matchs), cle = odjs[0].data.tournoi;
+    const odj = J.ordreDeJeu(cle, J.addDays(date, 1), tous);
+    for (const f of odjs) f.data.grille = odj.grille.map(g => Object.assign({}, g, { matchs: g.matchs.filter(m => m.circuit === f.data.circuit), nuit: g.nuit && g.nuit.circuit === f.data.circuit ? g.nuit : null }));
+    odjs[0].data.site = odj.grille; odjs[0].data.publie = odj.publie;
+    odjDemainTexte = J.odjTexte(odj);
+  }
+  // le programme d'aujourd'hui : l'ordre de jeu publié hier
+  for (const f of par("odj").filter(f => f.data && f.data.date === date && f.data.site)) {
+    for (const g of f.data.site) for (const m of g.matchs.concat(g.nuit ? [g.nuit] : [])) {
+      if (m.vedette) programmeTexte.push(`${m.a} – ${m.b} (${m.circuit} ${m.tour}) : ${g.court}, ${m === g.nuit ? "session de nuit, pas avant " + g.nuit.pasAvant : (m.pasAvant ? "pas avant " + m.pasAvant : "vers " + m.debutEstime)}.`);
+    }
+  }
+
+  const C = {
+    date, ville, avecPartenaire: args.avec_compagne, voyage: !!args.voyage, noms,
+    pistes: par("ue").map(f => Object.assign({ id: f.id }, f.data)),
+    ueHistorique: journees.filter(j => j.ue && j.ue.id).map(j => ({ date: j.date, id: j.ue.id, theme: j.ue.theme, ton: j.ue.ton })),
+    circuitBanque: par("circuit").map(f => Object.assign({ id: f.id }, f.data)),
+    circuitHistorique: journees.flatMap(j => (j.circuit || []).map(e => Object.assign({ date: j.date }, e))),
+    meteoCanon: une("meteo-canon") || {}, calendrier: X.calendrier || [], programme,
+    tournois: [], tournoisEnCours, matchs, derniersTours: ["QF", "SF", "F", "R4", "R3"],
+    entourage: une("entourage") || {}, cercles: une("cercles") || {},
+    croisesHistorique: journees.map(j => ({ date: j.date, noms: j.croises || [] })),
+    journalistes: par("journaliste"), presseHistorique: journees.map(j => ({ date: j.date, noms: j.presse || [] })),
+    arelire: par("arelire"), actuDuJour: X.actu || [], classementWTA: X.classementWTA || [], classementATP: X.classementATP || [],
+    exclusCircuit: [noms.joueur, noms.partenaire].concat((une("cercles") || { joueurs: [] }).joueurs.filter(j => j.cercle === "proche").map(j => j.nom)).filter(Boolean),
+    exclusSite: [noms.joueur].filter(Boolean),
+    matchsRecents: matchs.filter(m => !journees.some(j => (j.remarquables || []).includes(m.id))).sort((a, b) => (b.ordre || 0) - (a.ordre || 0)).slice(0, 24),
+    aFaireTE4: par("a-faire-te4").map(f => f.data), programmeTexte, odjDemainTexte
+  };
+  const b = J.brief(C);
+  // les nouvelles du circuit apparaissent dans le téléphone, dans la journée
+  b.journee.circuit.forEach((e, k) => {
+    const h = 9 + Math.floor(J.h01(`TE4-ACTU|${date}|${k}`) * 11), mi = Math.floor(J.h01(`TE4-ACTU-M|${date}|${k}`) * 60);
+    actuOut.push({ id: `srv-${date}-${k}`, quand: `${date} ${String(h).padStart(2, "0")}:${String(mi).padStart(2, "0")}`, type: "info", circuit: e.circuit || null, titre: e.titre, chapo: null, texte: "", tags: ["circuit", e.type] });
+  });
+  fichesOut.push({ id: "journee-" + date, type: "journee", titre: "Journée du " + date, data: Object.assign({}, b.journee, { brief: b.texte, blessures }) });
+  const ecrit = await rpc("gpt_jour_ecrire", { code, jour: date, fiches: fichesOut, matchs: matchsOut, actu: actuOut, meteo: b.journee.meteo.texte });
+  return { brief: b.texte, enregistre: ecrit };
+};
+}
+// ==== FIN DU BRIEF ====
 
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "POST, GET, OPTIONS, DELETE", "Access-Control-Allow-Headers": "*", "Access-Control-Expose-Headers": "Mcp-Session-Id" };
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
@@ -183,6 +1304,7 @@ async function callTool(code, name, args) {
     body.elements = Array.isArray(args.elements) ? args.elements : [];
     return await rpc("gpt_ecrire", body);
   }
+  if (name === "nouvelleJournee") return await globalThis.__TE4J.nouvelleJournee(code, args, rpc);
   throw new Error("outil inconnu : " + name);
 }
 

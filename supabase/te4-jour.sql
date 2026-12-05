@@ -1,0 +1,99 @@
+-- TE4 2.0 — étape 3 : le brief du matin (outil nouvelleJournee du serveur te4-mcp).
+-- Trois fonctions, avec le même code que le carnet (prive.cle) : lire le contexte d'un jour, lire des matchs, enregistrer la journée.
+-- À lancer une fois dans Supabase › SQL Editor (après te4-phone.sql et te4-base.sql). Aucun secret ici.
+
+create or replace function public.gpt_jour_contexte(code text, jour date)
+returns jsonb
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  r jsonb;
+  dw date; da date;
+begin
+  if not exists (select 1 from prive.cle k where k.valeur = code) then
+    raise exception 'code faux' using errcode = '28000';
+  end if;
+  select max(c.date) into dw from public.base_classements c where c.circuit = 'WTA' and c.type = 'technique' and c.date <= jour;
+  select max(c.date) into da from public.base_classements c where c.circuit = 'ATP' and c.type = 'technique' and c.date <= jour;
+  select jsonb_build_object(
+    'jour', jour,
+    'etat', (select s.data from public.carnet s where s.collection = 'save' and s.id = 'state'),
+    'fiches', coalesce((select jsonb_agg(jsonb_build_object('id', f.id, 'type', f.type, 'titre', f.titre, 'texte', f.texte, 'tags', f.tags, 'data', f.data))
+        from public.base_fiches f
+        where f.type in ('ue', 'circuit', 'arelire', 'journaliste', 'entourage', 'cercles', 'programme', 'meteo-canon', 'noms', 'a-faire-te4', 'reglages-jour', 'tableau')
+           or (f.type = 'journee' and f.id >= 'journee-' || (jour - 400)::text and f.id < 'journee-' || jour::text)
+           or (f.type = 'journee' and f.id = 'journee-' || jour::text)
+           or (f.type = 'odj' and (f.data->>'date') in (jour::text, (jour + 1)::text))
+           or (f.type = 'resultats-jour' and (f.data->>'date') in ((jour - 1)::text, jour::text))), '[]'::jsonb),
+    'calendrier', coalesce((select jsonb_agg(to_jsonb(c)) from public.base_calendrier c
+        where c.date_debut <= jour + 1 and coalesce(c.date_fin, c.date_debut) >= jour - 1), '[]'::jsonb),
+    'tournois', coalesce((select jsonb_agg(to_jsonb(t)) from public.base_tournois t where t.annee = extract(year from jour)::int), '[]'::jsonb),
+    'classementWTA', coalesce((select jsonb_agg(jsonb_build_object('nom', c.nom, 'rang', c.rang, 'points', c.points, 'age', j.age, 'pays', j.pays) order by c.rang)
+        from public.base_classements c left join public.base_joueurs j on j.id = c.joueur_id
+        where c.circuit = 'WTA' and c.type = 'technique' and c.date = dw and c.rang <= 250), '[]'::jsonb),
+    'classementATP', coalesce((select jsonb_agg(jsonb_build_object('nom', c.nom, 'rang', c.rang, 'points', c.points, 'age', j.age, 'pays', j.pays) order by c.rang)
+        from public.base_classements c left join public.base_joueurs j on j.id = c.joueur_id
+        where c.circuit = 'ATP' and c.type = 'technique' and c.date = da and c.rang <= 300), '[]'::jsonb),
+    'actu', coalesce((select jsonb_agg(jsonb_build_object('quand', a.quand, 'titre', a.titre) order by a.quand)
+        from public.base_actu a where a.quand like jour::text || '%'), '[]'::jsonb)
+  ) into r;
+  return r;
+end;
+$$;
+
+create or replace function public.gpt_jour_matchs(code text, tournois text[])
+returns jsonb
+language plpgsql security definer
+set search_path = ''
+as $$
+begin
+  if not exists (select 1 from prive.cle k where k.valeur = code) then
+    raise exception 'code faux' using errcode = '28000';
+  end if;
+  return coalesce((select jsonb_agg(to_jsonb(m) order by m.tournoi_id, m.ordre) from public.base_matchs m where m.tournoi_id = any(tournois)), '[]'::jsonb);
+end;
+$$;
+
+-- fiches : [{id, type, titre, texte, tags, data}] ; matchs : lignes de base_matchs ; actu : lignes de base_actu ; meteo : « 24 °C · Ensoleillé »
+create or replace function public.gpt_jour_ecrire(code text, jour date, fiches jsonb default '[]'::jsonb, matchs jsonb default '[]'::jsonb, actu jsonb default '[]'::jsonb, meteo text default null)
+returns jsonb
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  nf int := 0; nm int := 0; na int := 0;
+begin
+  if not exists (select 1 from prive.cle k where k.valeur = code) then
+    raise exception 'code faux' using errcode = '28000';
+  end if;
+  insert into public.base_fiches (id, type, titre, texte, tags, data, source)
+  select x->>'id', x->>'type', coalesce(x->>'titre', x->>'id'), coalesce(x->>'texte', ''),
+         coalesce((select array_agg(t) from jsonb_array_elements_text(coalesce(x->'tags', '[]'::jsonb)) t), '{}'), coalesce(x->'data', '{}'::jsonb), 'serveur'
+  from jsonb_array_elements(fiches) x
+  on conflict (id) do update set type = excluded.type, titre = excluded.titre, texte = excluded.texte, tags = excluded.tags, data = excluded.data, source = excluded.source, maj = now();
+  get diagnostics nf = row_count;
+  insert into public.base_matchs (id, tournoi_id, circuit, tour, ordre, date, joueur_a, joueur_b, vainqueur, score, source, doute, ref, stats)
+  select x->>'id', x->>'tournoi_id', x->>'circuit', x->>'tour', (x->>'ordre')::int, (x->>'date')::date, x->>'joueur_a', x->>'joueur_b', x->>'vainqueur', x->>'score', 'simulation', false, x->>'ref', x->'stats'
+  from jsonb_array_elements(matchs) x
+  on conflict (id) do update set vainqueur = excluded.vainqueur, score = excluded.score, date = excluded.date, ref = excluded.ref, stats = excluded.stats;
+  get diagnostics nm = row_count;
+  insert into public.base_actu (id, quand, type, circuit, titre, chapo, texte, tags, source)
+  select x->>'id', x->>'quand', coalesce(x->>'type', 'info'), x->>'circuit', x->>'titre', x->>'chapo', coalesce(x->>'texte', ''),
+         coalesce((select array_agg(t) from jsonb_array_elements_text(coalesce(x->'tags', '[]'::jsonb)) t), '{}'), 'serveur'
+  from jsonb_array_elements(actu) x
+  on conflict (id) do nothing;
+  get diagnostics na = row_count;
+  if meteo is not null then
+    update public.carnet set data = data || jsonb_build_object('meteo', meteo) where collection = 'save' and id = 'state';
+  end if;
+  return jsonb_build_object('fiches', nf, 'matchs', nm, 'actu', na);
+end;
+$$;
+
+revoke all on function public.gpt_jour_contexte(text, date) from public;
+revoke all on function public.gpt_jour_matchs(text, text[]) from public;
+revoke all on function public.gpt_jour_ecrire(text, date, jsonb, jsonb, jsonb, text) from public;
+grant execute on function public.gpt_jour_contexte(text, date) to anon, authenticated;
+grant execute on function public.gpt_jour_matchs(text, text[]) to anon, authenticated;
+grant execute on function public.gpt_jour_ecrire(text, date, jsonb, jsonb, jsonb, text) to anon, authenticated;

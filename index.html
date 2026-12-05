@@ -3279,15 +3279,48 @@ function LvDirect(top) {
   if (!ix) { add(sc, lvTournois() && lvTournois().erreur ? lvErr(lvTournois()) : lvLoad()); return [lvTitle("Direct"), sc]; }
   const cur = ix.t.filter(t => enCours(t, n));
   const circs = new Set(cur.map(t => t.circuit + "|" + t.nom));
-  if (!cur.length) add(sc, h("div", { class: "card" }, h("div", { class: "small mute" }, "Aucun tournoi en cours dans la base.")));
+  const ordres = LvOrdres(n), avecOdj = ordres.some(x => x.classList && x.classList.contains("card"));
+  if (!cur.length && !avecOdj) add(sc, h("div", { class: "card" }, h("div", { class: "small mute" }, "Aucun tournoi en cours dans la base.")));
   cur.sort((a, b) => a.circuit.localeCompare(b.circuit)).forEach(t => add(sc, LvLastRound(t)));
   /* le simple dames d'un Grand Chelem en cours, s'il n'est pas encore dans la base : la feuille de la démo */
   try {
     const st = seasonTournaments().filter(x => x.t && x.s.includes(curWeek()) && x.tour === "WTA" && !circs.has("WTA|" + x.nom));
     st.forEach(x => add(sc, h("button", { class: "tn", onclick: () => go(AtpTourn, x, { g: "w" }) }, h("span", { class: "pill live" }, "EN COURS"), h("div", { class: "grow" }, h("div", { style: "font-weight:600" }, x.nom + " · simple dames"), h("div", { class: "tiny", style: "color:#8aa0bd" }, "WTA · " + x.cat)), h("span", { class: "chev" }, "›"))));
   } catch (e) { console.error(e); }
-  add(sc, h("div", { class: "tiny", style: "color:#8aa0bd;padding:6px 16px 20px" }, "Ordre de jeu : pas encore publié."));
+  ordres.forEach(x => add(sc, x));
   return [lvTitle("Direct", h("span", { class: "small acc" }, "● " + jourPartie(n.date))), sc];
+}
+/* l'ordre de jeu du jour et celui de demain (publié la veille à 14h), et les résultats simulés à leur heure */
+function LvOrdres(n) {
+  const k = n.date + " " + n.heure, demain = addDays(n.date, 1), tr = Math.floor(Date.now() / 300000);
+  const fs = bget("lv|odj|" + n.date + "|" + tr, () => q(sbq().from("base_fiches").select("id,type,data").in("type", ["odj", "resultats-jour"]).gte("data->>date", n.date).lte("data->>date", demain)));
+  if (fs && !fs.erreur) LV.odjDernier = fs;
+  const tout = (fs && !fs.erreur ? fs : LV.odjDernier) || [];
+  const res = {}; tout.filter(f => f.type === "resultats-jour").forEach(f => (f.data.matchs || []).forEach(m => { res[(m.a || "") + "|" + (m.b || "")] = m; res[(m.b || "") + "|" + (m.a || "")] = m; }));
+  const out = [];
+  for (const d of [n.date, demain]) {
+    const o = tout.find(f => f.type === "odj" && f.data && f.data.date === d && f.data.site);
+    if (!o || (o.data.publie && o.data.publie > k)) continue;
+    const card = h("div", { class: "card", style: "padding:10px 0 4px" });
+    add(card, h("div", { style: "font-weight:700;padding:0 14px 2px" }, "Ordre de jeu · " + (d === n.date ? "aujourd'hui" : "demain")), h("div", { class: "tiny", style: "color:#8aa0bd;padding:0 14px 8px" }, lvd(d, { weekday: "long", day: "numeric", month: "long" }) + " · heure locale"));
+    for (const g of o.data.site) {
+      const ms = g.matchs.slice(); if (g.nuit) ms.push(Object.assign({ nuit: true }, g.nuit));
+      if (!ms.length) continue;
+      add(card, h("div", { class: "tiny", style: "color:#c6f432;font-weight:700;padding:6px 14px 4px;text-transform:uppercase;letter-spacing:.04em" }, g.court));
+      ms.forEach((m, i) => {
+        const r = d === n.date ? res[m.a + "|" + m.b] : null, fini = r && r.fin && (n.date + " " + r.fin) <= k && r.vainqueur, enCoursM = r && r.debut && !fini && (n.date + " " + r.debut) <= k;
+        const quand = m.nuit ? "Nuit, pas avant " + m.pasAvant : i === 0 ? (m.pasAvant || g.debut) : m.pasAvant ? "Pas avant " + m.pasAvant : "Suivi de";
+        const me = isUs(m.a) || isUs(m.b);
+        add(card, h("div", { class: "mt", style: "margin:0 10px 8px;background:#0f1e33;" + (me ? "box-shadow:inset 3px 0 0 #c6f432" : "") },
+          h("div", { class: "pl" }, h("span", { class: "tiny", style: "color:#8aa0bd" }, quand + " · " + m.circuit + " " + (ROUND_S[m.tour] || m.tour)), h("span", { class: "tiny", style: fini ? "color:#8aa0bd" : enCoursM ? "color:#ff5a5a;font-weight:700" : "color:#8aa0bd" }, fini ? "Terminé" : enCoursM ? "● En cours" : "")),
+          h("div", { class: "pl" }, h("span", { style: fini && r.vainqueur === m.a ? "font-weight:700" : fini ? "opacity:.6" : "" }, m.a + (fini && r.vainqueur === m.a ? " ✓" : "")), h("span", { style: "font-variant-numeric:tabular-nums;font-weight:600" }, fini && r.vainqueur === m.a ? r.score : "")),
+          h("div", { class: "pl" }, h("span", { style: fini && r.vainqueur === m.b ? "font-weight:700" : fini ? "opacity:.6" : "" }, m.b + (fini && r.vainqueur === m.b ? " ✓" : "")), h("span", { style: "font-variant-numeric:tabular-nums;font-weight:600" }, fini && r.vainqueur === m.b ? r.score : ""))));
+      });
+    }
+    out.push(card);
+  }
+  if (!out.length) out.push(h("div", { class: "tiny", style: "color:#8aa0bd;padding:6px 16px 20px" }, "Ordre de jeu : pas encore publié."));
+  return out;
 }
 function LvLastRound(t) {
   const ms = bget("lv|tm|" + t.id, () => q(sbq().from("base_matchs").select("*").eq("tournoi_id", t.id).order("ordre").limit(1000)));

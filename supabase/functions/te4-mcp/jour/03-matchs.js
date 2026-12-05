@@ -135,5 +135,5 @@ J.dureeMatch = function (res) {
   if (!res || !res.sets) return 90;
   const jeux = res.sets.reduce((s, [a, b]) => s + a + b, 0), tbs = res.sets.filter(x => x[2] !== null).length;
   const h = J.h01("TE4-DUREE|" + res.ref);
-  return Math.round(jeux * 5.6 + tbs * 6 + (res.stb ? 12 : 0) + 8 + h * 14);
+  return Math.round(jeux * 4.4 + tbs * 5 + (res.stb ? 10 : 0) + 6 + h * 14);
 };

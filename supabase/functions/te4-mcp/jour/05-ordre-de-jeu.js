@@ -24,9 +24,11 @@ J.COURTS = {
   "roland-garros": { courts: [{ nom: "Philippe-Chatrier", toit: true, debut: "11:00", nuit: "20:15", places: 3 }, { nom: "Suzanne-Lenglen", toit: true, debut: "11:00", places: 4 }, { nom: "Simonne-Mathieu", debut: "11:00", places: 4 }, { nom: "Court 14", debut: "11:00", places: 4 }, { nom: "Court 7", debut: "11:00", places: 4 }, { nom: "Court 6", debut: "11:00", places: 4 }] },
   "wimbledon": { courts: [{ nom: "Centre Court", toit: true, debut: "13:30", places: 3 }, { nom: "No.1 Court", toit: true, debut: "13:00", places: 3 }, { nom: "No.2 Court", debut: "11:00", places: 4 }, { nom: "No.3 Court", debut: "11:00", places: 4 }, { nom: "Court 12", debut: "11:00", places: 4 }, { nom: "Court 18", debut: "11:00", places: 4 }] },
   "us-open": { courts: [{ nom: "Arthur Ashe Stadium", toit: true, debut: "12:00", nuit: "19:00", places: 2 }, { nom: "Louis Armstrong Stadium", toit: true, debut: "11:00", nuit: "19:00", places: 3 }, { nom: "Grandstand", debut: "11:00", places: 4 }, { nom: "Court 17", debut: "11:00", places: 4 }, { nom: "Court 5", debut: "11:00", places: 4 }] },
+  "berlin": { courts: [{ nom: "Steffi-Graf-Stadion", debut: "11:00", places: 4 }, { nom: "Court 1", debut: "11:00", places: 4 }, { nom: "Court 2", debut: "11:00", places: 4 }] },
+  "eastbourne": { courts: [{ nom: "Centre Court", debut: "11:00", places: 4 }, { nom: "Court 1", debut: "11:00", places: 4 }, { nom: "Court 2", debut: "11:00", places: 4 }] },
   "defaut": { courts: [{ nom: "Court central", debut: "11:00", nuit: "19:00", places: 3 }, { nom: "Court 1", debut: "11:00", places: 4 }, { nom: "Court 2", debut: "11:00", places: 4 }, { nom: "Court 3", debut: "11:00", places: 4 }] }
 };
-J.courtsDe = id => J.COURTS[J.cleProgramme(id) || ""] || J.COURTS.defaut;
+J.courtsDe = id => J.COURTS[J.cleProgramme(id) || ""] || J.COURTS[Object.keys(J.COURTS).find(k => J.norm(id).includes(k)) || ""] || J.COURTS.defaut;
 
 // ---------- 3. Les tours d'un tableau ----------
 J.toursDe = taille => { const n = Math.round(Math.log2(taille)); return Array.from({ length: n }, (_, i) => i === n - 1 ? "F" : i === n - 2 ? "SF" : i === n - 3 ? "QF" : "R" + (i + 1)); };
@@ -62,20 +64,21 @@ J.toursDuJour = function (prog, date) {
 // tableau = { taille, slots:[nom|"BYE"|null], resultats:{ "R2-3": { vainqueur, score, ... } } }
 J.joueursDuTour = function (tab, tour) {
   const tours = J.toursDe(tab.taille), k = tours.indexOf(tour);
-  let ent = tab.slots.slice();
+  let ent = tab.slots.slice(), lab = ent.map(x => x || "à déterminer");
   for (let r = 0; r < k; r++) {
-    const t = tours[r], next = [];
+    const t = tours[r], next = [], nl = [];
     for (let i = 0; i < ent.length / 2; i++) {
       const a = ent[2 * i], b = ent[2 * i + 1], res = tab.resultats[`${t}-${i}`];
-      next.push(a === "BYE" ? b : b === "BYE" ? a : res ? res.vainqueur : null);
+      const v = a === "BYE" ? b : b === "BYE" ? a : res ? res.vainqueur : null;
+      next.push(v); nl.push(v || (a && b ? `vainqueur de ${lab[2 * i]} / ${lab[2 * i + 1]}` : "à déterminer"));
     }
-    ent = next;
+    ent = next; lab = nl;
   }
   const m = [];
   for (let i = 0; i < ent.length / 2; i++) {
     const a = ent[2 * i], b = ent[2 * i + 1];
     if (a === "BYE" || b === "BYE") continue;
-    m.push({ tour, i, a, b, aLabel: a || "à déterminer", bLabel: b || "à déterminer", res: tab.resultats[`${tour}-${i}`] || null });
+    m.push({ tour, i, a, b, aLabel: a || lab[2 * i], bLabel: b || lab[2 * i + 1], res: tab.resultats[`${tour}-${i}`] || null });
   }
   return m;
 };
@@ -103,7 +106,7 @@ J.tableauDepuisBase = function (taille, matchs) {
 };
 
 // ---------- 5. L'ordre de jeu ----------
-J.dureeEstimee = (circuit, tour, gc) => circuit === "ATP" ? (gc ? 165 : 105) : 105;
+J.dureeEstimee = (circuit, tour, gc) => circuit === "ATP" ? (gc ? 165 : 100) : 95;
 J.hm = m => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 J.mn = h => { const [a, b] = h.split(":").map(Number); return a * 60 + b; };
 // matchs = [{ circuit, tour, a, b, i, rangA, rangB, vedette }] ; vedette : le joueur et sa compagne passent d'abord
@@ -225,8 +228,30 @@ J.simulerJour = function (tab, prog, date, ville, ctx) {
       res.blessure = ab === m.a ? ba : ab === m.b ? bb : null;
       res.duree = J.dureeMatch(res);
     }
+    // qui sort blessée (forfait, abandon, ou gêne qui laisse des semaines d'arrêt)
+    res.blesses = [[m.a, ba], [m.b, bb]].filter(([, x]) => x && x[2] > 0).map(([nom, x]) => ({ nom, type: x[0], semaines: x[2] }));
     tab.resultats[`${m.tour}-${m.i}`] = { vainqueur: res.vainqueur, score: res.score, ref: res.ref, date };
     out.push(Object.assign({ cle: `${m.tour}-${m.i}`, tour: m.tour, a: m.a, b: m.b }, res));
   }
   return out;
+};
+
+// les heures des matchs simulés, d'après l'ordre de jeu du jour (publié la veille) : début, fin, court
+J.heuresDuJour = function (resultats, grille, defaut) {
+  const fin = new Map(), parCourt = {};
+  const cle = m => J.norm(m.a) + "|" + J.norm(m.b);
+  for (const g of grille || []) {
+    let t = J.mn(g.debut);
+    for (const m of g.matchs.concat(g.nuit ? [g.nuit] : [])) {
+      if (m === g.nuit) t = Math.max(t, J.mn(g.nuit.pasAvant));
+      else if (m.pasAvant) t = Math.max(t, J.mn(m.pasAvant));
+      const r = resultats.find(x => cle(x) === cle(m) || (J.norm(x.a) === J.norm(m.b) && J.norm(x.b) === J.norm(m.a)));
+      const d = r && r.duree ? r.duree : J.dureeEstimee(m.circuit, m.tour, false);
+      if (r) { r.court = g.court; r.debut = J.hm(t); r.fin = J.hm(t + d); }
+      t += d + 15;
+    }
+  }
+  let t = J.mn(defaut || "11:00");
+  for (const r of resultats) if (!r.fin && !r.attente) { r.court = r.court || "Court annexe"; r.debut = J.hm(t); r.fin = J.hm(t + (r.duree || 100)); t += 40; }
+  return resultats;
 };
