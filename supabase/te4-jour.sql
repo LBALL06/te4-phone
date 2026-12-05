@@ -39,6 +39,8 @@ begin
     'classementATP', coalesce((select jsonb_agg(jsonb_build_object('nom', c.nom, 'rang', c.rang, 'points', c.points, 'age', j.age, 'pays', j.pays) order by c.rang)
         from public.base_classements c left join public.base_joueurs j on j.id = c.joueur_id
         where c.circuit = 'ATP' and c.type = 'technique' and c.date = da and c.rang <= 300), '[]'::jsonb),
+    -- les noms qui ont une fiche de personnalité (une joueuse qui entre dans le top 75 sans fiche : Claude l'écrit)
+    'personnalites', coalesce((select jsonb_agg(split_part(f.titre, ' — ', 1)) from public.base_fiches f where f.type = 'personnalite'), '[]'::jsonb),
     'actu', coalesce((select jsonb_agg(jsonb_build_object('quand', a.quand, 'titre', a.titre) order by a.quand)
         from public.base_actu a where a.quand like jour::text || '%'), '[]'::jsonb)
   ) into r;

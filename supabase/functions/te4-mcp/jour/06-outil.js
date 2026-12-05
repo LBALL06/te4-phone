@@ -41,7 +41,7 @@ J.nouvelleJournee = async function (code, args, rpc) {
   const vedettes = new Set([noms.joueur, noms.partenaire].filter(Boolean));
   const rangDe = {}; for (const j of (X.classementATP || []).concat(X.classementWTA || [])) rangDe[J.norm(j.nom)] = j.rang;
   const paysTournoi = /Paris|Monaco|Lyon|Metz/i.test(ville) ? "France" : null;
-  const fichesOut = [], actuOut = [], matchsOut = [], programmeTexte = [], classementsOut = [], wtaSecours = [];
+  const fichesOut = [], actuOut = [], matchsOut = [], programmeTexte = [], classementsOut = [], wtaSecours = [], nouvellesTop75 = [];
   let odjDemainTexte = "";
   const tournoisEnCours = [], blessures = [];
 
@@ -110,6 +110,13 @@ J.nouvelleJournee = async function (code, args, rpc) {
     const o = J.finirWTA(S);
     fichesOut.push(...o.fiches); matchsOut.push(...o.matchs); for (const bl of o.blessures) blessures.push(bl); classementsOut.push(...o.classements);
     wtaSecours.push(...(o.secours || []));
+    // une joueuse qui entre dans le top 75 sans fiche de personnalité : une note pour Claude (il l'écrit), et une ligne dans le brief
+    const avecFiche = new Set((X.personnalites || []).map(n => J.slug(n)));
+    for (const l of o.classements.filter(l => l.type === "technique" && l.rang <= 75 && l.nom !== noms.partenaire && !avecFiche.has(J.slug(l.nom)))) {
+      nouvellesTop75.push(l);
+      fichesOut.push({ id: "a-faire-claude-perso-" + J.slug(l.nom), type: "a-faire-claude", titre: `Fiche de personnalité à écrire : ${l.nom}`,
+        data: { quoi: "personnalite", circuit: "WTA", nom: l.nom, rang: l.rang, date: l.date } });
+    }
     // les résultats d'hier passent dans les matchs de la base (le téléphone les montre partout)
     // (depuis le dernier jour préparé : après des jours sautés, rien ne se perd ; l'écriture est idempotente)
     for (const f of par("resultats-jour").filter(f => f.data && f.data.date < date && f.data.circuit === "WTA")) {
@@ -143,7 +150,7 @@ J.nouvelleJournee = async function (code, args, rpc) {
     exclusCircuit: [noms.joueur, noms.partenaire].concat((une("cercles") || { joueurs: [] }).joueurs.filter(j => j.cercle === "proche").map(j => j.nom)).filter(Boolean),
     exclusSite: [noms.joueur].filter(Boolean),
     matchsRecents: matchsPasses.filter(m => !journees.some(j => (j.remarquables || []).includes(m.id))).sort((a, b) => (b.ordre || 0) - (a.ordre || 0)).slice(0, 24),
-    aFaireTE4: par("a-faire-te4").map(f => f.data), programmeTexte, odjDemainTexte, joueurIci, wtaSecours
+    aFaireTE4: par("a-faire-te4").map(f => f.data), programmeTexte, odjDemainTexte, joueurIci, wtaSecours, nouvellesTop75
   };
   const b = J.brief(C);
   // les nouvelles du circuit apparaissent dans le téléphone, dans la journée
