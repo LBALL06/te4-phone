@@ -1,6 +1,3 @@
-/* deux messages de mercredi matin (démo) : cachés tant que l'horloge n'y est pas */
-D.msgs.push({ id: "dmo1", conv: "tournoi", de: "julien", date: "2027-06-02", heure: "07:45", texte: "Départ 9h15. Récup à 9h30 avec Alex et Mathis, puis court 13 de 10h30 à 11h15. On est tranquilles pour le match de Lena à 13h 👍", demo: 1 });
-D.msgs.push({ id: "dmo2", conv: "g_balls", de: "maman", date: "2027-06-02", heure: "08:20", texte: "Bonne chance à Lena aujourd'hui ! On sera dans son box 🙏", demo: 1 });
 
 let seen = null;
 function checkNew() {

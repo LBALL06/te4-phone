@@ -55,7 +55,7 @@ function DemoInfo() {
       const pe = inp("perso", "perso"), pr = inp("pro", "pro");
       return h("div", { class: "list np" },
         h("div", { class: "li" }, h("div", { class: "grow" }, "Perso"), pe),
-        h("div", { class: "li" }, h("div", { class: "grow" }, "Pro (avec Sofia)"), pr),
+        h("div", { class: "li" }, h("div", { class: "grow" }, "Pro (avec " + PV("agentPrenom", "ton agente") + ")"), pr),
         h("button", { class: "li", style: "width:100%;color:#0a84ff", onclick: () => { if (!S.db) return toast("Connecte d'abord le carnet"); S.db.doc("save/comptes").set({ perso: pe.value.trim() || ACC_DEF.perso, pro: pr.value.trim() || ACC_DEF.pro }).then(() => toast("Adresses enregistrées")).catch(() => toast("Pas enregistré, réessaie")); } }, "Enregistrer"));
     })(),
     h("div", { class: "tiny mute", style: "padding:6px 16px 0;line-height:1.4" }, "Elles restent dans ton carnet (seul ton compte le lit), pas dans la page publique."),

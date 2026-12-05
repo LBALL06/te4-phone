@@ -238,7 +238,7 @@ function DClassBlocks() {
       pill(st.type === "technique", "Classement", () => { st.type = "technique"; st.date = null; refresh(); }), pill(st.type === "race", "Race", () => { st.type = "race"; st.date = null; refresh(); })),
     dates && dates.length > 1 ? h("div", { class: "seg", style: "display:flex;gap:8px;overflow-x:auto;padding:8px 16px" }, dates.map(x => pill(x.date === d, new Date(x.date + "T12:00").toLocaleDateString("fr-FR", { day: "numeric", month: "short" }), () => { st.date = x.date; refresh(); }))) : null,
     h("div", { class: "sec" }, d ? "Au " + new Date(d + "T12:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : ""),
-    h("div", { class: "list np" }, !rows ? bwait() : rows.erreur ? berr(rows) : rows.map(r => h("button", { class: "li", onclick: () => go(DJoueur, r.joueur_id), style: r.nom === "Lucas Ball" || r.nom === "Elena Rybakina" ? "background:#14324f" : "" },
+    h("div", { class: "list np" }, !rows ? bwait() : rows.erreur ? berr(rows) : rows.map(r => h("button", { class: "li", onclick: () => go(DJoueur, r.joueur_id), style: !!r.nom && (r.nom === PV("joueur", "") || r.nom === PV("partenaire", "")) ? "background:#14324f" : "" },
       h("span", { class: "mute", style: "width:34px;text-align:right" }, r.rang), h("div", { class: "grow ell" }, r.nom), h("span", { class: "mute small" }, nfr(r.points)))))];
 }
 
@@ -253,8 +253,8 @@ function DJoueur(id) {
   const ms = bget("jm|" + id, () => q(sbq().from("base_matchs").select("id,tournoi_id,tour,joueur_a,joueur_b,vainqueur,score,doute").or(ors).order("tournoi_id", { ascending: false }).order("ordre", { ascending: false }).limit(400)));
   const last = t => cl && !cl.erreur ? cl.find(c => c.type === t) : null;
   const tech = last("technique"), race = last("race");
-  const isMe = j.nom === "Lucas Ball";
-  const vs = !ms || ms.erreur || isMe ? [] : ms.filter(m => m.joueur_a === "Lucas Ball" || m.joueur_b === "Lucas Ball");
+  const isMe = !!j.nom && j.nom === PV("joueur", "");
+  const vs = !ms || ms.erreur || isMe ? [] : ms.filter(m => m.joueur_a === PV("joueur", "-") || m.joueur_b === PV("joueur", "-"));
   const w = ms && !ms.erreur ? ms.filter(m => names.includes(m.vainqueur)).length : 0;
   const info = j.infos || {};
   return bview(j.nom, "Retour",
@@ -264,7 +264,7 @@ function DJoueur(id) {
       bli("Classement", tech ? "au " + tech.date : null, null, tech ? tech.rang + "e · " + nfr(tech.points) + " pts" : "—"),
       bli("Race", race ? "au " + race.date : null, null, race ? race.rang + "e · " + nfr(race.points) + " pts" : "—"),
       ms && !ms.erreur ? bli("Matchs dans la base", null, null, w + " V · " + (ms.length - w) + " D") : null,
-      !isMe && vs.length ? bli("Contre Lucas", null, null, vs.filter(m => names.includes(m.vainqueur)).length + " – " + vs.filter(m => m.vainqueur === "Lucas Ball").length) : null,
+      !isMe && vs.length ? bli("Contre toi", null, null, vs.filter(m => names.includes(m.vainqueur)).length + " – " + vs.filter(m => m.vainqueur === PV("joueur", "-")).length) : null,
       info.style ? bli("Style", info.style) : null, info.regen_pot ? bli("Potentiel (regen)", "plafond visé vers la " + info.regen_pot + "e place") : null),
     cl && !cl.erreur && cl.length > 2 ? [h("div", { class: "sec" }, "Historique"), h("div", { class: "list np" }, cl.filter(c => c.type === "technique").slice(0, 14).map(c => bli(c.date, null, null, c.rang + "e · " + nfr(c.points))))] : null,
     vs.length ? [h("div", { class: "sec" }, "Ses matchs contre Lucas"), h("div", { class: "list np" }, vs.map(bmatch))] : null,
@@ -288,7 +288,7 @@ function DTournoi(id) {
     h("div", { class: "tiny mute", style: "padding:8px 20px;line-height:1.4" }, (t.source || "") + (nd ? " · " + nd + " score(s) à vérifier (⚠︎)" : "")),
     !ms ? h("div", { class: "list np" }, bwait()) : ms.erreur ? h("div", { class: "list np" }, berr(ms)) : tours.map(k => [h("div", { class: "sec" }, TOUR_L[k] || k), h("div", { class: "list np" }, groups[k].map(m => {
       const w = m.vainqueur, l = w === m.joueur_a ? m.joueur_b : m.joueur_a;
-      const me = [w, l].includes("Lucas Ball") || [w, l].includes("Elena Rybakina");
+      const me = [w, l].includes(PV("joueur", "-")) || [w, l].includes(PV("partenaire", "-"));
       return h("div", { class: "li", style: "display:block;" + (me ? "background:#14324f" : "") }, h("div", { class: "small ell" }, h("b", null, w), " bat ", l),
         h("div", { class: "tiny mute" }, (m.score || "score inconnu") + (m.doute ? "  ⚠︎ à vérifier" : "") + (m.source === "jeu" ? " · ton match" : "")));
     }))]));

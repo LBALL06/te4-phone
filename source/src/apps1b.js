@@ -35,8 +35,8 @@ function attachSheet(conv) {
   sheet(null, [
     { l: "Photos et vidéos", f: () => photoPicker("Envoyer", p => send(Object.assign(mediaFields(p)))) },
     { l: "Appareil photo", f: cameraView },
-    { l: "Position", f: () => send({ texte: "📍 Position : The Peninsula Paris, 19 avenue Kléber" }) },
-    { l: "Contact", f: () => sheet("Partager un contact", ["julien", "sofia", "ugo", "phm"].map(c => ({ l: CT[c].full, f: () => send({ texte: "👤 " + CT[c].full + " · " + CT[c].tel }) }))) },
+    { l: "Position", f: () => send({ texte: "📍 Position : " + PV("position", "—") }) },
+    { l: "Contact", f: () => sheet("Partager un contact", PV("partage", []).filter(c => CT[c]).map(c => ({ l: CT[c].full, f: () => send({ texte: "👤 " + CT[c].full + " · " + CT[c].tel }) }))) },
     { l: "Document", f: () => toast("Pas de document à envoyer dans la démo") },
     { l: "Sondage", f: () => toast("Sondage : pas dans la démo") }]);
 }
@@ -97,7 +97,7 @@ function TelContacts(top) {
     const f = top.cat || "Tous", s = q.value.trim().toLowerCase();
     const l = D.contacts.filter(c => (f === "Tous" || c.cat === f) && (!s || (c.nom + " " + c.full + " " + c.note).toLowerCase().includes(s))).sort((a, b) => a.full.localeCompare(b.full, "fr"));
     const groups = {}; l.forEach(c => { const L = c.nom[0].toUpperCase(); (groups[L] = groups[L] || []).push(c); });
-    box.replaceChildren(f === "Tous" && !s ? h("button", { class: "li", style: "padding:12px 16px", onclick: () => toast("Ta fiche : Lucas Ball") }, h("div", { class: "av", style: "width:60px;height:60px;font-size:22px;background:#636366" }, "LB"), h("div", null, h("div", { style: "font-size:20px;font-weight:600" }, "Lucas Ball"), h("div", { class: "small mute" }, "Ma fiche"))) : null,
+    box.replaceChildren(f === "Tous" && !s ? h("button", { class: "li", style: "padding:12px 16px", onclick: () => toast("Ta fiche : " + PV("joueur", "Moi")) }, h("div", { class: "av", style: "width:60px;height:60px;font-size:22px;background:#636366" }, "LB"), h("div", null, h("div", { style: "font-size:20px;font-weight:600" }, PV("joueur", "Moi")), h("div", { class: "small mute" }, "Ma fiche"))) : null,
       ...Object.keys(groups).sort((a, b) => a.localeCompare(b, "fr")).map(L => h("div", null, h("div", { class: "tiny mute", style: "padding:6px 16px 2px;font-weight:600" }, L), groups[L].map(c => h("button", { class: "li", style: "padding:9px 16px;border-bottom:.5px solid #2c2c2e", onclick: () => go(ContactCard, c.id) }, h("div", { class: "grow" }, h("span", null, c.nom), c.nom !== c.full ? h("span", { class: "mute small" }, "  " + c.full) : null))))),
       l.length ? null : h("div", { class: "mute", style: "padding:30px;text-align:center" }, "Aucun contact"));
   };

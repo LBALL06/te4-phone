@@ -87,7 +87,7 @@ function WaMain(tab, top) {
     let rows = waConvs();
     if (f === "unread") rows = rows.filter(r => unread(r.id));
     if (f === "groups") rows = rows.filter(r => GR[r.id]);
-    if (f === "fav") rows = rows.filter(r => ["elena", "matteo", "g_balls", "papa", "maman"].includes(r.id));
+    if (f === "fav") rows = rows.filter(r => PV("favoris", []).includes(r.id));
     add(sc, h("div", { class: "hd" }, h("button", { class: "ico", onclick: () => sheet(null, [{ l: "Nouveau groupe", f: () => toast("Nouveau groupe : pas dans la démo") }, { l: "Messages importants", f: () => go(WaStarred) }, { l: "Tout marquer comme lu", f: () => { waConvs().forEach(r => markRead(r.id)); refresh(); } }, { l: "Réglages", f: () => openApp("reglages") }]) }, svg("more")), h("div", { class: "row", style: "gap:18px" }, h("button", { onclick: cameraView }, svg("cam")), h("button", { class: "acc", onclick: () => go(WaMain, "contacts") }, svg("plus")))),
       h("div", { class: "hd" }, h("div", { class: "t" }, "Discussions")),
       h("button", { class: "search", style: "width:calc(100% - 32px)", onclick: () => go(WaSearch) }, svg("search"), h("span", null, "Demander à Meta AI ou rechercher")),
@@ -99,15 +99,15 @@ function WaMain(tab, top) {
     const calls = D.calls.concat(allMsgs().filter(m => m.type === "appel" && m.k > 0 && !m.id.startsWith("s")).map(m => ({ conv: m.conv, date: m.date, heure: m.heure, dur: (m.texte.split("·")[1] || "").trim(), sens: "entrant" })));
     const uniq = {}; calls.forEach(c => uniq[c.conv + c.date + c.heure] = c);
     add(sc, h("div", { class: "hd" }, h("button", { onclick: () => toast("Rien à modifier") }, "Modifier"), h("button", { class: "acc", onclick: () => go(WaMain, "contacts") }, svg("plus"))), h("div", { class: "hd" }, h("div", { class: "t" }, "Appels")),
-      h("div", { class: "sec" }, "Favoris"), h("button", { class: "li cl", onclick: () => toast("Lena, Matteo, Papa et Maman sont déjà en favoris") }, h("span", { class: "sq", style: "background:#202c33;width:44px;height:44px;border-radius:50%" }, svg("plus")), "Ajouter un favori"),
+      h("div", { class: "sec" }, "Favoris"), h("button", { class: "li cl", onclick: () => toast("Tes favoris sont déjà là") }, h("span", { class: "sq", style: "background:#202c33;width:44px;height:44px;border-radius:50%" }, svg("plus")), "Ajouter un favori"),
       h("div", { class: "sec" }, "Récents"),
       Object.values(uniq).sort((a, b) => kOf(b.date, b.heure) - kOf(a.date, a.heure)).map(c => h("button", { class: "li cl", onclick: () => openChat(c.conv) }, avatar(c.conv, 44), h("div", { class: "grow" }, h("div", { class: "nm" }, nameOf(c.conv)), h("div", { class: "pv" }, "↙ " + (c.sens === "entrant" ? "Entrant" : "Sortant") + " · " + c.dur)), h("span", { class: "tm" }, shortWhen(c.date, c.heure)))));
   } else if (tab === "comm") {
     add(sc, h("div", { class: "hd" }, h("span", null, ""), h("button", { class: "acc", onclick: () => toast("Nouvelle communauté : pas dans la démo") }, svg("plus"))), h("div", { class: "hd" }, h("div", { class: "t" }, "Communautés")),
       h("div", { class: "comm" },
-        h("div", { class: "li cl" }, h("div", { class: "av", style: "width:52px;height:52px;border-radius:14px;background:#103529;color:#21c063;font-size:18px" }, "LB"), h("div", { class: "grow" }, h("div", { class: "nm" }, "Lucas BALL ATP"), h("div", { class: "pv" }, "Communauté · " + COMM.length + " groupes"))),
+        h("div", { class: "li cl" }, h("div", { class: "av", style: "width:52px;height:52px;border-radius:14px;background:#103529;color:#21c063;font-size:18px" }, "LB"), h("div", { class: "grow" }, h("div", { class: "nm" }, PV("communaute", "Communauté")), h("div", { class: "pv" }, "Communauté · " + COMM.length + " groupes"))),
         COMM.map(id => { const l = convMsgs(id), last = l[l.length - 1], n = unread(id); return h("button", { class: "li cl" + (n ? " un" : ""), onclick: () => openChat(id) }, h("div", { class: "av", style: "width:40px;height:40px;border-radius:11px;background:#202c33;margin-left:6px" }, svg("people")), h("div", { class: "grow" }, h("div", { class: "row" }, h("div", { class: "nm grow ell", style: "font-size:16px" }, GR[id].nom), h("span", { class: "tm" }, last ? shortWhen(last.date, last.heure) : "")), h("div", { class: "row" }, h("div", { class: "pv grow ell" }, last ? preview(last, id) : "Aucun message"), n ? h("span", { class: "badge" }, n) : null))); })),
-      h("div", { class: "tiny mute", style: "padding:6px 20px" }, "Plus le groupe à part « Lucas × Lena — Tour Logistics », dans tes discussions."));
+      h("div", { class: "tiny mute", style: "padding:6px 20px" }, "Plus les groupes à part."));
   } else {
     add(sc, h("div", { class: "hd" }, h("div", { class: "t" }, "Contacts")));
     const q = h("input", { placeholder: "Rechercher", oninput: () => fill() });
@@ -175,9 +175,9 @@ function GroupInfo(id) {
   return h("div", { class: "view wa" }, h("div", { class: "top" }), navbar("Infos du groupe", { color: "#21c063" }),
     h("div", { class: "scroll" }, h("div", { style: "display:grid;place-items:center;padding:10px 0 4px" }, avatar(id, 96)),
       h("div", { style: "text-align:center;font-size:22px;font-weight:600;padding:0 20px" }, g.nom),
-      h("div", { class: "small", style: "text-align:center;color:#8696a0" }, (g.comm ? "Groupe · Communauté Lucas BALL ATP · " : "Groupe · ") + (g.membres.length + 1) + " membres"),
+      h("div", { class: "small", style: "text-align:center;color:#8696a0" }, (g.comm ? "Groupe · Communauté " + PV("communaute", "") + " · " : "Groupe · ") + (g.membres.length + 1) + " membres"),
       h("div", { class: "sec" }, (g.membres.length + 1) + " membres"),
-      h("div", { class: "comm" }, h("div", { class: "li cl" }, avatar("me", 40, "Lucas Ball"), h("div", { class: "grow nm" }, "Toi"), h("span", { class: "tiny", style: "color:#8696a0" }, "Admin")),
+      h("div", { class: "comm" }, h("div", { class: "li cl" }, avatar("me", 40, PV("joueur", "Moi")), h("div", { class: "grow nm" }, "Toi"), h("span", { class: "tiny", style: "color:#8696a0" }, "Admin")),
         g.membres.map(mb => h("button", { class: "li cl", onclick: () => CT[mb] && go(ContactCard, mb) }, avatar(mb, 40), h("div", { class: "grow" }, h("div", { class: "nm" }, nameOf(mb)), h("div", { class: "pv" }, CT[mb] ? CT[mb].full : "Secrétariat du Council")))))));
 }
 function DocView(k) {
@@ -192,13 +192,13 @@ function DocView(k) {
 }
 
 /* ================= Téléphone / Contacts ================= */
-const CATS = ["Famille", "Team", "Team Elena", "Council", "Circuit", "Médias", "Directeurs de tournoi"];
+const CATS = ["Famille", "Team", PV("catPartenaire", ""), "Council", "Circuit", "Médias", "Directeurs de tournoi"].filter(Boolean);
 function Tel(tab, top) {
   const v = h("div", { class: "view tel" });
   const sc = h("div", { class: "scroll top" });
   const t = (k, ic, lb) => h("button", { class: k === tab ? "on" : "", style: k === tab ? "color:#0a84ff" : "", onclick: () => replace(Tel, k) }, svg(ic), lb);
   if (tab === "favoris") {
-    add(sc, h("div", { class: "big" }, "Favoris"), h("div", { class: "list" }, ["elena", "matteo", "papa", "maman", "julien"].map(id => h("button", { class: "li", onclick: () => callScreen(id) }, avatar(id, 40), h("div", { class: "grow" }, h("div", null, CT[id].nom), h("div", { class: "small mute" }, "📞 mobile")), h("button", { class: "acc", onclick: e => { e.stopPropagation(); go(ContactCard, id); } }, svg("info"))))));
+    add(sc, h("div", { class: "big" }, "Favoris"), h("div", { class: "list" }, PV("favorisTel", []).filter(id => CT[id]).map(id => h("button", { class: "li", onclick: () => callScreen(id) }, avatar(id, 40), h("div", { class: "grow" }, h("div", null, CT[id].nom), h("div", { class: "small mute" }, "📞 mobile")), h("button", { class: "acc", onclick: e => { e.stopPropagation(); go(ContactCard, id); } }, svg("info"))))));
   } else if (tab === "recents") {
     add(sc, h("div", { class: "big" }, "Récents"), h("div", { class: "list" }, D.calls.map(c => h("button", { class: "li", onclick: () => go(ContactCard, c.conv) }, h("div", { class: "grow" }, h("div", null, nameOf(c.conv)), h("div", { class: "small mute" }, "Audio WhatsApp · " + c.dur)), h("span", { class: "small mute" }, shortWhen(c.date, c.heure))))));
   } else if (tab === "clavier") {
@@ -217,7 +217,7 @@ function Tel(tab, top) {
       const s = q.value.trim().toLowerCase();
       const l = D.contacts.filter(c => (f === "Tous" || c.cat === f) && (!s || (c.nom + " " + c.full + " " + c.note).toLowerCase().includes(s))).sort((a, b) => a.full.localeCompare(b.full, "fr"));
       const groups = {}; l.forEach(c => { const L = c.nom[0].toUpperCase(); (groups[L] = groups[L] || []).push(c); });
-      box.replaceChildren(h("div", { class: "li", style: "padding:12px 16px" }, h("div", { class: "av", style: "width:60px;height:60px;font-size:22px;background:#636366" }, "LB"), h("div", null, h("div", { style: "font-size:20px;font-weight:600" }, "Lucas Ball"), h("div", { class: "small mute" }, "Ma fiche"))),
+      box.replaceChildren(h("div", { class: "li", style: "padding:12px 16px" }, h("div", { class: "av", style: "width:60px;height:60px;font-size:22px;background:#636366" }, "LB"), h("div", null, h("div", { style: "font-size:20px;font-weight:600" }, PV("joueur", "Moi")), h("div", { class: "small mute" }, "Ma fiche"))),
         ...Object.keys(groups).sort((a, b) => a.localeCompare(b, "fr")).map(L => h("div", null, h("div", { class: "tiny mute", style: "padding:6px 16px 2px;font-weight:600" }, L), groups[L].map(c => h("button", { class: "li", style: "padding:9px 16px;border-bottom:.5px solid #2c2c2e", onclick: () => go(ContactCard, c.id) }, h("div", { class: "grow" }, h("span", null, c.nom), c.nom !== c.full ? h("span", { class: "mute small" }, "  " + c.full) : null))))));
     };
     add(sc, h("div", { class: "row", style: "padding:0 16px;justify-content:space-between" }, h("span", { class: "acc" }, "Listes"), h("span", { class: "acc" }, svg("plus"))), h("div", { class: "big" }, "Contacts"),

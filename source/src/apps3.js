@@ -1,5 +1,5 @@
 /* ================= Mail ================= */
-const ACC = { perso: "lucas@lucasball.te4", pro: "pro@lucasball.te4" };
+const ACC = { perso: PV("mailPerso", "moi@te4.phone"), pro: PV("mailPro", "pro@te4.phone") };
 let MLU = LS.get("mlu", {});
 function allMails() {
   return D.mails.map(m => Object.assign({}, m, { k: kOf(m.date, m.heure), lu: m.lu || MLU[m.id] }))
@@ -12,7 +12,7 @@ function MailHome() {
     h("div", { class: "list" }, row("mail", "Toutes les boîtes", "all", c("perso") + c("pro"))),
     h("div", { class: "sec" }, "iCloud — " + ACC.perso), h("div", { class: "list" }, row("mail", "Réception", "perso", c("perso")), row("star", "VIP", "vip"), row("plane", "Envoyés", "envoyes")),
     h("div", { class: "sec" }, "iCloud — " + ACC.pro), h("div", { class: "list" }, row("mail", "Réception", "pro", c("pro"))),
-    h("div", { class: "tiny mute", style: "padding:8px 18px" }, "La boîte pro est partagée avec Sofia Markovic.")),
+    h("div", { class: "tiny mute", style: "padding:8px 18px" }, "La boîte pro est partagée avec " + PV("agent", "ton agente") + ".")),
     h("div", { class: "tb" }, h("span"), h("span", { class: "tiny", style: "color:#8e8e93" }, "Mis à jour à " + now().heure), h("button", { onclick: () => go(MailCompose, {}) }, svg("compose"))));
 }
 function MailBox(b, top) {
@@ -111,7 +111,7 @@ ${showRoute ? `<path d="${path(route)}" fill="none" stroke="#0a84ff" stroke-widt
 ${lab(2.247, 48.866, "Bois de Boulogne", 12, "#5f8f6b")}${lab(2.300, 48.8665, "Seine", 10, "#5a7fae")}${lab(2.342, 48.8595, "PARIS", 18, "#9a9aa0")}
 ${lab(2.2945, 48.8578, "Tour Eiffel", 11)}${lab(2.2950, 48.8758, "Arc de Triomphe", 11)}${lab(2.2876, 48.8618, "Trocadéro", 10)}${lab(2.2530, 48.8405, "Parc des Princes", 10)}${lab(2.276, 48.852, "16e", 13, "#6c6c72")}${lab(2.2680, 48.8590, "La Muette", 10)}${lab(2.2560, 48.8500, "Porte d'Auteuil", 10)}${lab(2.2830, 48.8560, "Passy", 10)}${lab(2.3150, 48.8560, "7e", 13, "#6c6c72")}${lab(2.3050, 48.8750, "8e", 13, "#6c6c72")}${lab(2.2420, 48.8330, "Boulogne-Billancourt", 10)}${lab(2.2700, 48.8850, "Neuilly-sur-Seine", 10)}
 ${pin(2.2493, 48.8466, "#ff6a2a", "Stade Roland-Garros", 1)}
-<g transform="translate(${mx},${my})"><circle r="26" fill="#0a84ff" opacity=".18"><animate attributeName="r" values="12;30;12" dur="2.4s" repeatCount="indefinite"/></circle><circle r="9" fill="#0a84ff" stroke="#fff" stroke-width="3"/><text y="26" text-anchor="middle" font-size="12" font-weight="600" fill="#f2f2f7" stroke="#1a1d21" stroke-width="3" paint-order="stroke">The Peninsula</text></g>
+<g transform="translate(${mx},${my})"><circle r="26" fill="#0a84ff" opacity=".18"><animate attributeName="r" values="12;30;12" dur="2.4s" repeatCount="indefinite"/></circle><circle r="9" fill="#0a84ff" stroke="#fff" stroke-width="3"/><text y="26" text-anchor="middle" font-size="12" font-weight="600" fill="#f2f2f7" stroke="#1a1d21" stroke-width="3" paint-order="stroke">${PV("hotelCourt", "Hôtel")}</text></g>
 </g>`;
   const map = h("div", { style: "position:absolute;inset:0", svg: `<svg class="map" viewBox="0 0 390 844">${g}</svg>` });
   const apply = () => { const mg = map.querySelector("#mg"); mg.setAttribute("transform", `translate(${tx},${ty}) translate(195,430) scale(${sc}) translate(-195,-430)`); };
@@ -125,11 +125,11 @@ ${pin(2.2493, 48.8466, "#ff6a2a", "Stade Roland-Garros", 1)}
   const sheet = h("div", { class: "sheet" }, h("div", { class: "grab" }),
     info ? h("div", null, h("div", { class: "row" }, h("div", { class: "grow" }, h("div", { style: "font-size:22px;font-weight:700" }, info.nom), h("div", { class: "small mute" }, info.adr)), h("button", { onclick: () => replace(Maps, null, {}) }, svg("x"))),
       info.far ? h("div", { class: "small mute", style: "margin-top:10px" }, info.far + " — hors de la carte") : h("div", { class: "row", style: "gap:8px;margin-top:12px" }, h("button", { style: "flex:1;background:#0a84ff;border-radius:12px;padding:10px;text-align:center;font-weight:600", onclick: () => replace(Maps, null, { place: info.id, route: info.id === "rg" }) }, info.id === "rg" ? "🚗  17 min" : "Ici"), h("button", { style: "flex:1;background:#2c2c2e;border-radius:12px;padding:10px;text-align:center", onclick: () => toast(info.id === "rg" ? "Standard du stade : pas dans la démo" : "Pas de numéro") }, "Appeler")),
-      showRoute ? h("div", { class: "small", style: "margin-top:10px" }, "Depuis The Peninsula · environ 6 km par l'avenue Kléber et la porte d'Auteuil (temps estimé, sans trafic).") : null)
+      showRoute ? h("div", { class: "small", style: "margin-top:10px" }, PV("trajet", "Depuis l'hôtel (temps estimé, sans trafic).")) : null)
       : h("div", null, h("button", { class: "search", style: "margin:0 0 12px;width:100%", onclick: mapSearch }, svg("search"), "Rechercher dans Plans"),
         h("div", { style: "font-weight:700;margin-bottom:8px" }, "Favoris"),
         h("div", { class: "row", style: "gap:4px;align-items:flex-start" }, fav("home", "#0a84ff", "Maison", "680 km", () => replace(Maps, null, { place: "villa" })), fav("people", "#ff9f0a", "Papa et Maman", "680 km", () => replace(Maps, null, { place: "parents" })), fav("star", "#ff6a2a", "Roland-Garros", "4,5 km", () => replace(Maps, null, { place: "rg" })), fav("loc", "#30d158", "Hôtel", "Ici", () => replace(Maps, null, { place: "me" }))),
-        h("div", { class: "small mute", style: "margin-top:12px" }, "📍 Ta position : The Peninsula Paris, 19 avenue Kléber")));
+        h("div", { class: "small mute", style: "margin-top:12px" }, "📍 Ta position : " + PV("position", "—"))));
   top.static = true;
   const v = h("div", { class: "view mp" }, map, h("div", { class: "mbtn" }, h("button", { onclick: () => { sc = Math.min(4, sc * 1.4); apply(); } }, "+"), h("button", { onclick: () => { sc = Math.max(.5, sc / 1.4); apply(); } }, "−"), h("button", { onclick: () => { tx = ty = 0; sc = 1; apply(); } }, "➤")), sheet);
   return v;
@@ -170,7 +170,7 @@ function Spotify(tab, top) {
   } else {
     sc.style.background = "linear-gradient(#6b3b22,#121212 320px)";
     add(sc, h("button", { onclick: back, style: "padding:0 16px;font-size:22px" }, "‹"), h("div", { style: "display:grid;place-items:center;padding:10px" }, h("div", { class: "ai", style: "width:220px;height:220px;font-size:68px;font-weight:900;letter-spacing:-2px;box-shadow:0 14px 40px rgba(0,0,0,.5);background:linear-gradient(135deg,#f2c14e,#c2410c 55%,#3b0a0a)" }, "JuL")),
-      h("div", { style: "padding:4px 16px" }, h("div", { style: "font-size:24px;font-weight:800" }, "Jul"), h("div", { class: "row small", style: "gap:6px;margin-top:6px" }, h("div", { class: "av", style: "width:22px;height:22px;background:#5b6b7a;font-size:9px" }, "LB"), h("b", null, "Lucas Ball")), h("div", { class: "tiny mute", style: "margin-top:4px" }, "🌐 " + D.songs.length + " titres")),
+      h("div", { style: "padding:4px 16px" }, h("div", { style: "font-size:24px;font-weight:800" }, "Jul"), h("div", { class: "row small", style: "gap:6px;margin-top:6px" }, h("div", { class: "av", style: "width:22px;height:22px;background:#5b6b7a;font-size:9px" }, "LB"), h("b", null, PV("joueur", "Moi"))), h("div", { class: "tiny mute", style: "margin-top:4px" }, "🌐 " + D.songs.length + " titres")),
       h("div", { class: "row", style: "padding:6px 16px;gap:18px" }, h("button", { onclick: () => toast("Déjà dans ta bibliothèque") }, svg("plus")), h("button", { onclick: () => sheet("Jul", [{ l: "Partager", f: () => shareSheet("Ma playlist Jul sur Spotify") }, { l: "Télécharger", f: () => toast("Téléchargée") }, { l: "Modifier la playlist", f: () => toast("Pas dans la démo") }]) }, svg("more")), h("div", { class: "grow" }), h("button", { class: Player.shuffle ? "grn" : "", onclick: () => { Player.shuffle = !Player.shuffle; refresh(); } }, svg("shuffle")), h("button", { class: "play", onclick: () => Player.on ? togglePlay() : playSong(Player.i) }, svg(Player.on ? "pause" : "play", "f"))),
       D.songs.map((s, i) => h("button", { class: "trk row", onclick: () => playSong(i) }, h("div", { class: "ai", style: "width:48px;height:48px;border-radius:3px;" + songArt(i) }, "♪"), h("div", { class: "grow" }, h("div", { class: "ell", style: "font-weight:500;color:" + (Player.i === i && Player.on ? "#1ed760" : "#fff") }, s[0]), h("div", { class: "small mute ell" }, s[1])), h("span", { onclick: e => { e.stopPropagation(); sheet(s[0], [{ l: "Ajouter à la file d'attente", f: () => toast("Ajouté à la file") }, { l: "Partager", f: () => shareSheet(s[0] + " — " + s[1]) }, { l: "Voir l'artiste", f: () => toast(s[1]) }]); } }, svg("more")))), h("div", { style: "height:20px" }));
   }
@@ -209,7 +209,7 @@ function Photos(tab, top) {
   const sc = h("div", { class: "scroll top" });
   if (tab === "albums") {
     const al = (t, list) => h("button", { style: "text-align:left", onclick: () => replace(Photos, "recents") }, h("div", { style: "aspect-ratio:1;border-radius:8px;overflow:hidden" }, photoEl(list[0])), h("div", { class: "small", style: "margin-top:4px" }, t), h("div", { class: "tiny mute" }, list.length));
-    add(sc, h("div", { class: "big" }, "Albums"), h("div", { style: "display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:0 16px" }, al("Récents", L), al("Roland-Garros 2027", L.filter(p => /Roland|Lenglen|Peninsula|Paris/.test(p.lieu))), al("Antibes", L.filter(p => /Antibes/.test(p.lieu))), al("Titres 🏆", L.filter(p => /Rome|Indian/.test(p.lieu)))));
+    add(sc, h("div", { class: "big" }, "Albums"), h("div", { style: "display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:0 16px" }, al("Récents", L), ...PV("albums", []).map(([n, re]) => al(n, L.filter(p => new RegExp(re).test(p.lieu || "")))), al("Titres 🏆", L.filter(p => /Rome|Indian/.test(p.lieu)))));
   } else {
     let day = null; const grid = [];
     add(sc, h("div", { class: "big" }, "Photothèque"), h("div", { class: "small mute", style: "padding:0 16px 8px" }, L.length + " photos"));
@@ -258,8 +258,8 @@ function Settings(a, top) {
   const r = (ic, bg, l, val, f, sw) => h(f ? "button" : "div", { class: "li", onclick: f }, h("span", { class: "sq", style: "background:" + bg }, h("span", { svg: '<svg viewBox="0 0 24 24" style="width:18px;height:18px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round">' + P[ic] + "</svg>" })), h("div", { class: "grow" }, l), sw != null ? sw : [val ? h("span", { class: "mute" }, val) : null, f ? h("span", { class: "chev" }, "›") : null]);
   const swEl = (k, def) => { const on = LS.get(k, def); const e = h("button", { class: "sw" + (on ? " on" : ""), onclick: ev => { ev.stopPropagation(); const nv = !LS.get(k, def); LS.set(k, nv); e.classList.toggle("on", nv); } }); return e; };
   return h("div", { class: "view st" }, h("div", { class: "scroll top" }, h("div", { class: "big" }, "Réglages"), h("div", { class: "search" }, svg("search"), "Rechercher"),
-    h("div", { class: "list" }, h("div", { class: "li" }, h("div", { class: "av", style: "width:60px;height:60px;background:#5b6b7a;font-size:22px" }, "LB"), h("div", { class: "grow" }, h("div", { style: "font-size:20px" }, "Lucas Ball"), h("div", { class: "small mute" }, "Compte Apple, iCloud et plus")), h("span", { class: "chev" }, "›"))),
-    h("div", { class: "sec" }, ""), h("div", { class: "list" }, r("airplane", "#ff9500", "Mode Avion", null, null, swEl("avion", false)), r("wifi", "#0a84ff", "Wi-Fi", "The Peninsula Paris", () => { }), r("bt", "#0a84ff", "Bluetooth", "AirPods Pro de Lucas", () => { }), r("bars", "#30d158", "Réseau cellulaire", null, () => { })),
+    h("div", { class: "list" }, h("div", { class: "li" }, h("div", { class: "av", style: "width:60px;height:60px;background:#5b6b7a;font-size:22px" }, "LB"), h("div", { class: "grow" }, h("div", { style: "font-size:20px" }, PV("joueur", "Moi")), h("div", { class: "small mute" }, "Compte Apple, iCloud et plus")), h("span", { class: "chev" }, "›"))),
+    h("div", { class: "sec" }, ""), h("div", { class: "list" }, r("airplane", "#ff9500", "Mode Avion", null, null, swEl("avion", false)), r("wifi", "#0a84ff", "Wi-Fi", PV("wifi", "Wi-Fi"), () => { }), r("bt", "#0a84ff", "Bluetooth", "AirPods Pro de Lucas", () => { }), r("bars", "#30d158", "Réseau cellulaire", null, () => { })),
     h("div", { class: "sec" }, ""), h("div", { class: "list" }, r("bell", "#ff3b30", "Notifications", null, () => { }), r("sound", "#ff2d55", "Sons et vibrations", null, () => { }), r("moon", "#5e5ce6", "Concentration", LS.get("focus", false) ? "Match" : "", () => go(Focus)), r("hourglass", "#5e5ce6", "Temps d'écran", null, () => { })),
     h("div", { class: "sec" }, ""), h("div", { class: "list" }, r("gear", "#8e8e93", "Général", null, () => go(About)), r("photo", "#32ade6", "Fond d'écran", null, () => go(Wallpaper)), r("battery", "#30d158", "Batterie", "64 %", () => { }), r("hand", "#0a84ff", "Confidentialité et sécurité", null, () => { })),
     h("div", { class: "sec" }, "TE4"), h("div", { class: "list" }, r("clock", "#c2410c", "Heure de la partie", now().heure, () => go(GameClock)), r("info", "#c2410c", "À propos de cette démo", null, () => go(DemoInfo))), h("div", { style: "height:40px" })));
@@ -294,9 +294,7 @@ function About() {
 function DemoInfo() {
   const p = (t, l) => [h("div", { class: "sec" }, t), h("div", { class: "list np" }, l.map(x => h("div", { class: "li small", style: "line-height:1.4" }, x)))];
   return h("div", { class: "view st" }, h("div", { class: "top" }), navbar("Cette démo", { color: "#0a84ff", backLabel: "Réglages" }), h("div", { class: "scroll" },
-    p("Tiré de ta partie", ["Messages de Julien, Thomas et Matteo (chat 12), le groupe du Council du 24 et du 30 mai, les deux rapports de mai.", "Les posts X de la soirée du 1er juin, avec leurs réponses ; les tendances et l'actu viennent de ta fiche PÉRIODE.", "Classements ATP (24 mai), Race, WTA (17 mai), les tournois 2027 de l'archive (ton parcours, celui d'Elena, les vainqueurs), Roland-Garros tour par tour, le calendrier.", "Ton compte @LBall et ses 11,4 M d'abonnés, les posts Nike du 6 avril et du 29 mai, la Corse, Moscou, le 17 juin, la consultation de Jessica.", "Tes deux photos des stats du quart."]),
-    p("Inventé pour remplir la démo", ["Les groupes Les Balls et My Famille, les DM Instagram (fans compris), les commentaires, les légendes des posts de joueurs, les mails, quelques messages (Lena, Anna, Irina, Moynet, PHM, Amélie, Sofia, Julien).", "Les chiffres (abonnés, J'aime, vues) sauf tes 11,4 M. Les pseudos Instagram des joueurs, sauf quelques vrais (Sinner, Alcaraz, Zverev, Félix, Sabalenka, Gauff).", "Ce n'est pas canon : rien de tout ça ne va dans tes sources."]),
-    p("Ce qui marche vraiment", ["Ce que tu fais (messages, réactions, posts, commentaires, tweets, abonnements, mails supprimés, notes, photos importées, évènements) est gardé dans le carnet de la démo. Le carnet de la démo n'est relié ni à ChatGPT ni à ta simulation.", "Les messages qui arrivent dans le carnet s'affichent en bannière, à l'heure de la partie."]),
+    p("Cette démo", ["Le contenu (contacts, messages, posts, mails) est chargé après la connexion ; il n'est pas écrit dans le code."]),
     h("div", { style: "height:40px" })));
 }
 /* ================= ATP · WTA Live ================= */
@@ -307,9 +305,9 @@ function AtpMain(tab, top) {
   if (tab === "scores") {
     const g = top.g || "m";
     add(sc, h("div", { class: "row", style: "gap:8px;padding:0 14px 6px" }, [["m", "Simple messieurs"], ["w", "Simple dames"]].map(([k, l]) => h("button", { style: `flex:1;padding:8px;border-radius:10px;text-align:center;font-weight:600;background:${g === k ? "#1d3557" : "transparent"};border:1px solid #1d3557`, onclick: () => replace(AtpMain, "scores", { g: k }) }, l))),
-      D.rg[g].map(([t, ms]) => h("div", { class: "card" }, h("div", { class: "small", style: "color:#8aa0bd;font-weight:700;margin-bottom:4px" }, t), ms.map(([a, b, s]) => { const me = /Ball|Rybakina/.test(a + b); return h("div", { class: "m", style: me ? "color:#c6f432" : "" }, h("div", { class: "grow" }, h("div", { style: s ? "font-weight:700" : "" }, a), h("div", { style: "opacity:" + (s ? .55 : 1) }, b)), h("div", { style: "font-variant-numeric:tabular-nums;text-align:right;" + (s ? "" : "color:#8aa0bd") }, s || "à venir")); }))));
+      D.rg[g].map(([t, ms]) => h("div", { class: "card" }, h("div", { class: "small", style: "color:#8aa0bd;font-weight:700;margin-bottom:4px" }, t), ms.map(([a, b, s]) => { const me = MOI_RE().test(a + b); return h("div", { class: "m", style: me ? "color:#c6f432" : "" }, h("div", { class: "grow" }, h("div", { style: s ? "font-weight:700" : "" }, a), h("div", { style: "opacity:" + (s ? .55 : 1) }, b)), h("div", { style: "font-variant-numeric:tabular-nums;text-align:right;" + (s ? "" : "color:#8aa0bd") }, s || "à venir")); }))));
   } else {
-    const list = D.rank[tab], mine = n => n === "Lucas Ball" || n === "Elena Rybakina";
+    const list = D.rank[tab], mine = n => !!n && (n === PV("joueur", "") || n === PV("partenaire", ""));
     const note = { atp: "Classement du 24 mai 2027. Pas de classement pendant le Grand Chelem : le prochain sort le lundi 7 juin.", race: "Race 2027 au 24 mai.", wta: "Classement WTA du 17 mai 2027 (le dernier reçu).", wrace: "Race WTA au 17 mai." }[tab];
     add(sc, h("div", { class: "tiny", style: "color:#8aa0bd;padding:0 16px 8px" }, note),
       list.map(p => h("button", { class: "rk" + (mine(p.n) ? " me" : ""), onclick: () => go(AtpPlayer, Object.assign({ tab }, p)) }, h("span", { class: "n" }, p.r), p.c ? h("span", { class: "c" }, p.c) : null, h("div", { class: "grow ell", style: mine(p.n) ? "color:#c6f432;font-weight:700" : "" }, p.n, p.a ? h("span", { class: "tiny", style: "color:#8aa0bd" }, "  " + p.a + " ans") : null), h("span", { class: "p" }, p.p.toLocaleString("fr-FR")))));
@@ -319,7 +317,7 @@ function AtpMain(tab, top) {
   return v;
 }
 function AtpPlayer(p) {
-  const isL = p.n === "Lucas Ball", isE = p.n === "Elena Rybakina";
+  const isL = !!p.n && p.n === PV("joueur", ""), isE = !!p.n && p.n === PV("partenaire", "");
   const extra = isL ? ["Race 2027 : 3e, 3 335 points", "Bilan 2027 au 31 mai : 30 victoires, 4 défaites", "Titres 2027 : Indian Wells, Rome", "Roland-Garros : 19 victoires en 19 matchs", "Demi-finale vendredi 4 juin contre Alexander Zverev"] : isE ? ["Race : 8e", "Dernier titre : Stuttgart (18 avril)", "Quart mercredi 2 juin contre Liudmila Samsonova (13h)"] : [];
   return h("div", { class: "view atp" }, h("div", { class: "top" }), navbar("", { color: "#c6f432" }), h("div", { class: "scroll" },
     h("div", { style: "display:grid;place-items:center;gap:6px;padding:10px 0 16px" }, avatar(p.n, 92, p.n), h("div", { style: "font-size:24px;font-weight:800" }, p.n), h("div", { style: "color:#8aa0bd" }, [p.c, p.a ? p.a + " ans" : null].filter(Boolean).join(" · "))),

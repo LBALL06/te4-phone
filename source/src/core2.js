@@ -9,7 +9,7 @@ function sheet(title, opts, extra) {
   return close;
 }
 function shareSheet(what) {
-  const people = ["elena", "matteo", "papa", "maman", "julien", "g_balls", "ugo"].map(id => h("button", { class: "shp", onclick: () => { close(); sendTo(id, what); } }, avatar(id, 52), h("span", { class: "tiny ell", style: "width:64px;text-align:center" }, GR[id] ? GR[id].nom : nameOf(id))));
+  const people = PV("raccourcis", []).map(id => h("button", { class: "shp", onclick: () => { close(); sendTo(id, what); } }, avatar(id, 52), h("span", { class: "tiny ell", style: "width:64px;text-align:center" }, GR[id] ? GR[id].nom : nameOf(id))));
   const close = sheet("Partager", [{ l: "Copier le lien", f: () => toast("Lien copié") }, { l: "Ajouter à ta story", f: () => toast("Pas de story dans la démo") }], h("div", { class: "row", style: "gap:6px;overflow-x:auto;padding:10px 8px" }, people));
 }
 function sendTo(conv, txt) {

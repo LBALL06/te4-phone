@@ -11,7 +11,7 @@ const ACCS = (() => {
   D.ig.acc.forEach(a => m[a.u] = { u: a.u, nom: a.nom, v: a.v, kind: MEDIA_B[a.u] ? "media" : "athlete" });
   D.rank.atp.forEach(p => { const u = KNOWN[p.n] || slug(p.n); m[u] = Object.assign(m[u] || {}, { u, nom: p.n, v: 1, kind: "athlete", c: p.c, r: p.r, tour: "ATP" }); });
   D.rank.wta.forEach(p => { const u = KNOWN[p.n] || slug(p.n); m[u] = Object.assign(m[u] || {}, { u, nom: p.n, v: 1, kind: "athlete", c: p.c, r: p.r, tour: "WTA" }); });
-  D.contacts.forEach(c => { const u = KNOWN[c.full] || slug(c.full); if (!m[u]) m[u] = { u, nom: c.full, kind: c.cat === "Famille" || c.cat === "Team" || c.cat === "Team Elena" ? "perso" : "public" }; });
+  D.contacts.forEach(c => { const u = KNOWN[c.full] || slug(c.full); if (!m[u]) m[u] = { u, nom: c.full, kind: c.cat === "Famille" || /^Team/.test(c.cat || "") ? "perso" : "public" }; });
   return m;
 })();
 function acc(u) { return ACCS[u] || { u, nom: u, kind: "fan" }; }
@@ -42,7 +42,7 @@ function igTile(sp, small) {
   return t;
 }
 function igAv(u, size, ring) {
-  const a = u === "me" ? avatar("me", size, "Lucas Ball") : avatar(u, size, acc(u).nom || u);
+  const a = u === "me" ? avatar("me", size, PV("joueur", "Moi")) : avatar(u, size, acc(u).nom || u);
   a.style.border = "2px solid #000";
   if (u === "me") { a.textContent = "LB"; a.style.background = "#5b6b7a"; }
   return ring ? h("div", { class: "ring" + (ring === "seen" ? " seen" : ""), style: `width:${size + 8}px;height:${size + 8}px` }, h("div", { style: "border:0" }, a)) : a;
@@ -287,7 +287,7 @@ function IgNew(arg, top) {
   };
   top.static = true;
   return h("div", { class: "view ig" }, h("div", { class: "top" }), navbar("Nouvelle publication", { right: h("button", { style: "color:#0095f6;font-weight:600", onclick: share }, "Partager") }), h("div", { class: "scroll" }, prev, sw, ta,
-    h("div", { class: "li", onclick: () => toast("Identifier : pas dans la démo") }, "Identifier des personnes"), h("div", { class: "li", onclick: () => toast("Lieu : The Peninsula Paris") }, "Ajouter un lieu"),
+    h("div", { class: "li", onclick: () => toast("Identifier : pas dans la démo") }, "Identifier des personnes"), h("div", { class: "li", onclick: () => toast("Lieu : " + PV("lieu", "—")) }, "Ajouter un lieu"),
     h("div", { class: "tiny mute", style: "padding:6px 16px" }, "Tes photos et vidéos importées dans Photos, ou une couleur. Dans la démo, la publication reste dans la démo.")));
 }
 function IgDM(tab, top) {
@@ -435,9 +435,9 @@ function XMain(tab, top) {
     const nt = top.nt || "tout";
     const replies = S.dbTweets.filter(t => t.replyTo);
     v.append(h("div", { class: "xtop" }, h("div", { class: "row", style: "padding:4px 16px 10px;gap:14px" }, meAv, h("b", { class: "grow", style: "font-size:17px" }, "Notifications"), h("button", { onclick: () => openApp("reglages") }, svg("gear"))), h("div", { class: "xtabs" }, [["tout", "Tout"], ["verifie", "Vérifiés"], ["mentions", "Mentions"]].map(([k, l]) => h("button", { class: k === nt ? "on" : "", onclick: () => replace(XMain, "notifs", { nt: k }) }, h("span", null, l))))),
-      h("div", { class: "scroll" }, (typeof mondeNotifs === "function" ? mondeNotifs() : []).map(r => h("div", { class: "trend", onclick: () => go(XThread, r.own ? { own: 1, id: r.own } : { k: r.k }) }, h("div", { class: "small" }, h("b", null, "@" + r.h), " t'a répondu · " + xAgo(r.d)), h("div", { class: "small ell" }, r.txt))), own.length || replies.length ? own.concat(replies).map(t => h("div", { class: "trend" }, h("div", { class: "small" }, "Ton post a été vu " + (1 + (t.c % 40)) + " fois."), h("div", { class: "mute small ell" }, t.texte))) : h("div", { style: "padding:40px 30px" }, h("div", { style: "font-size:28px;font-weight:800;line-height:1.15" }, "Rien à voir ici — pour l'instant"), h("div", { class: "mute", style: "margin-top:8px" }, "Les j'aime, les mentions et les reposts de @BAST0S135 arriveront ici."))));
+      h("div", { class: "scroll" }, (typeof mondeNotifs === "function" ? mondeNotifs() : []).map(r => h("div", { class: "trend", onclick: () => go(XThread, r.own ? { own: 1, id: r.own } : { k: r.k }) }, h("div", { class: "small" }, h("b", null, "@" + r.h), " t'a répondu · " + xAgo(r.d)), h("div", { class: "small ell" }, r.txt))), own.length || replies.length ? own.concat(replies).map(t => h("div", { class: "trend" }, h("div", { class: "small" }, "Ton post a été vu " + (1 + (t.c % 40)) + " fois."), h("div", { class: "mute small ell" }, t.texte))) : h("div", { style: "padding:40px 30px" }, h("div", { style: "font-size:28px;font-weight:800;line-height:1.15" }, "Rien à voir ici — pour l'instant"), h("div", { class: "mute", style: "margin-top:8px" }, "Les j'aime, les mentions et les reposts de @" + D.x.me.h + " arriveront ici."))));
   } else {
-    v.append(h("div", { class: "xtop" }, h("div", { class: "row", style: "padding:4px 16px 10px;gap:14px" }, meAv, h("b", { class: "grow", style: "font-size:17px" }, "Messages"), h("button", { onclick: () => openApp("reglages") }, svg("gear")))), h("div", { class: "scroll" }, h("div", { style: "padding:40px 30px" }, h("div", { style: "font-size:28px;font-weight:800;line-height:1.15" }, "Bienvenue dans ta boîte de réception !"), h("div", { class: "mute", style: "margin:8px 0 18px" }, "Personne ne sait que @BAST0S135, c'est toi."), h("button", { style: "background:#1d9bf0;border-radius:22px;padding:12px 22px;font-weight:700", onclick: () => toast("Messages privés : pas dans la démo") }, "Écrire un message"))));
+    v.append(h("div", { class: "xtop" }, h("div", { class: "row", style: "padding:4px 16px 10px;gap:14px" }, meAv, h("b", { class: "grow", style: "font-size:17px" }, "Messages"), h("button", { onclick: () => openApp("reglages") }, svg("gear")))), h("div", { class: "scroll" }, h("div", { style: "padding:40px 30px" }, h("div", { style: "font-size:28px;font-weight:800;line-height:1.15" }, "Bienvenue dans ta boîte de réception !"), h("div", { class: "mute", style: "margin:8px 0 18px" }, "Personne ne sait que @" + D.x.me.h + ", c'est toi."), h("button", { style: "background:#1d9bf0;border-radius:22px;padding:12px 22px;font-weight:700", onclick: () => toast("Messages privés : pas dans la démo") }, "Écrire un message"))));
   }
   v.append(xTabs(tab));
   return v;
@@ -508,7 +508,7 @@ function XCompose(a, top) {
     h("div", { class: "row", style: "padding:12px 16px;align-items:flex-start" }, xAv(D.x.me.h, 40), ta), prevM,
     h("div", { class: "row", style: "padding:8px 16px;justify-content:space-between;border-top:.5px solid #2f3336;color:#1d9bf0" }, h("button", { class: "small", onclick: () => sheet("Qui peut répondre ?", [{ l: "Tout le monde" }, { l: "Comptes que vous suivez" }, { l: "Seulement les comptes mentionnés" }]) }, "🌐 Tout le monde peut répondre"), cnt),
     h("div", { class: "row", style: "padding:8px 16px;gap:22px;color:#1d9bf0" }, h("button", { onclick: () => photoPicker("Ajouter", p => { a.media = p; prevM.replaceChildren(p.vid ? h("video", { src: p.src, controls: true, playsinline: true, style: "width:100%;border-radius:16px" }) : h("img", { src: p.src, style: "width:100%;border-radius:16px" })); }) }, svg("photo")), h("button", { onclick: () => toast("GIF : pas dans la démo") }, "GIF"), h("button", { onclick: () => toast("Sondage : pas dans la démo") }, svg("list")), h("button", { onclick: () => toast("Lieu : Paris") }, svg("loc"))),
-    h("div", { class: "tiny mute", style: "padding:10px 16px" }, "Tu postes en tant que @BAST0S135. Personne ne sait que c'est toi."));
+    h("div", { class: "tiny mute", style: "padding:10px 16px" }, "Tu postes en tant que @" + D.x.me.h + ". Personne ne sait que c'est toi."));
 }
 
 function xPull(sc, load) {

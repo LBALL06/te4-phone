@@ -2,8 +2,8 @@
    Même style qu'avant. Tout vient de Supabase (tiroirs base_*), lu seulement par le compte de Lucas.
    Onglets : À la une · Direct · Classements · Tournois · Joueurs. */
 const LV = { cl: { sub: "atp", date: null, n: 200 }, year: null, circ: "tous", qj: "" };
-const ME = "Lucas Ball", ELENA = "Elena Rybakina";
-const isUs = n => n === ME || n === ELENA || n === "L.Ball" || n === "E.Rybakina";
+const ME = PV("joueur", ""), PARTENAIRE = PV("partenaire", "");
+const isUs = n => !!n && (n === ME || n === PARTENAIRE || n === PV("joueurAbr", "-") || n === PV("partenaireAbr", "-"));
 const ROUND_ORDER = ["Q1", "Q2", "Q3", "T1", "T2", "T3", "T4", "8e", "RR1", "RR2", "RR3", "RR", "Simple", "QF", "SF", "F"];
 const ROUND_S = { Q1: "Q1", Q2: "Q2", Q3: "Q3", T1: "1er tour", T2: "2e tour", T3: "3e tour", T4: "4e tour", "8e": "8es", RR1: "Poule 1", RR2: "Poule 2", RR3: "Poule 3", RR: "Poule", Simple: "Simple", QF: "Quarts", SF: "Demies", F: "Finale" };
 const CAT_S = c => String(c || "").replace("Grand Chelem", "GC").replace("Masters 1000", "M1000").replace("WTA 1000", "W1000").replace("Jeux olympiques", "JO").replace("Coupe Davis", "Davis").replace("Challenger", "Chall.");
@@ -212,7 +212,7 @@ function LvTournois(top) {
     if (it.s !== lastW) { lastW = it.s; const isCur = y === curYear() && it.s === cw; add(sc, h("div", { class: "wkh" + (isCur ? " cur" : ""), id: isCur && !sc.querySelector("#curw") ? "curw" : null }, "Semaine " + it.s + (isCur ? " · cette semaine" : ""))); }
     if (it.base) {
       const t = it.base, live = enCours(t, n);
-      const me = t.champion === ME || t.champion === ELENA;
+      const me = t.champion === ME || t.champion === PARTENAIRE;
       add(sc, h("button", { class: "tn", onclick: () => go(LvTourn, t.id) }, h("span", { class: "pill" + (live ? " live" : "") }, live ? "EN COURS" : CAT_S(t.categorie)),
         h("div", { class: "grow" }, h("div", { style: "font-weight:600" }, t.nom), h("div", { class: "tiny", style: "color:#8aa0bd" }, [t.circuit, t.surface, t.champion ? "🏆 " + t.champion : null].filter(Boolean).join(" · "))),
         me ? h("span", { class: "acc", style: "font-weight:800" }, "★") : null, h("span", { class: "chev" }, "›")));
@@ -288,7 +288,7 @@ function LvJoueurs(top) {
   };
   draw();
   if (ix) top.static = true; /* la recherche se met à jour sur place : le clavier reste ouvert */
-  add(sc, pin(ME, "Ta carrière : bilan, titres, records, stats", () => go(LvCarriere)), pin(ELENA, "Sa saison " + curYear(), () => go(LvElena)), res, h("div", { style: "height:20px" }));
+  add(sc, pin(ME, "Ta carrière : bilan, titres, records, stats", () => go(LvCarriere)), pin(PARTENAIRE, "Sa saison " + curYear(), () => go(LvPartenaire)), res, h("div", { style: "height:20px" }));
   return [lvTitle("Joueurs"), h("div", { class: "row", style: "margin:0 14px 8px;background:#12233a;border-radius:10px;padding:8px 12px;gap:8px" }, svg("search"), box), sc];
 }
 
@@ -335,18 +335,18 @@ function LvJoueur(id) {
       h("div", { class: "card grow", style: "margin:0;text-align:center" }, h("div", { class: "tiny", style: "color:#8aa0bd" }, "RACE"), h("div", { style: "font-size:32px;font-weight:800" }, lr ? lr.rang : "—"), h("div", { class: "tiny", style: "color:#8aa0bd" }, lr ? nfr(lr.points) + " pts" : ""))),
     tech.length > 2 ? h("div", { class: "card" }, h("div", { class: "small", style: "color:#8aa0bd;font-weight:700" }, "Son classement en " + tech[tech.length - 1].date.slice(0, 4) + " (de " + Math.max(...tech.map(c => c.rang)) + "e à " + Math.min(...tech.map(c => c.rang)) + "e)"), spark(tech.map(c => ({ r: c.rang })), 340, 70)) : null,
     j.nom === ME ? h("button", { class: "card", style: "display:block;width:calc(100% - 28px);text-align:center;color:#c6f432;font-weight:700", onclick: () => go(LvCarriere) }, "Ta carrière complète ›") : null,
-    j.nom === ELENA ? h("button", { class: "card", style: "display:block;width:calc(100% - 28px);text-align:center;color:#c6f432;font-weight:700", onclick: () => go(LvElena) }, "Sa saison ›") : null);
+    j.nom === PARTENAIRE ? h("button", { class: "card", style: "display:block;width:calc(100% - 28px);text-align:center;color:#c6f432;font-weight:700", onclick: () => go(LvPartenaire) }, "Sa saison ›") : null);
   if (!ms) add(sc, lvLoad());
   else if (ms.erreur) add(sc, lvErr(ms));
   else {
     const w = ms.filter(m => m.gagne).length, titres = ix.t.filter(t => t.champion === j.nom).sort((a, b) => b.annee - a.annee || (b.semaine || 0) - (a.semaine || 0));
     const vs = who => ms.filter(m => m.joueur_a === who || m.joueur_b === who);
-    const vl = j.nom !== ME ? vs(ME) : [], ve = j.nom !== ELENA && j.circuit === "WTA" ? vs(ELENA) : [];
+    const vl = j.nom !== ME ? vs(ME) : [], ve = j.nom !== PARTENAIRE && j.circuit === "WTA" ? vs(PARTENAIRE) : [];
     add(sc, h("div", { class: "card" },
       h("div", { class: "m" }, h("div", { class: "grow" }, "Matchs dans la base"), h("b", null, w + " V – " + (ms.length - w) + " D")),
       titres.length ? h("div", { class: "m" }, h("div", { class: "grow" }, "Titres dans la base"), h("b", null, titres.length)) : null,
       vl.length ? h("div", { class: "m" }, h("div", { class: "grow" }, "Contre toi"), h("b", null, vl.filter(m => m.gagne).length + " – " + vl.filter(m => !m.gagne).length)) : null,
-      ve.length ? h("div", { class: "m" }, h("div", { class: "grow" }, "Contre Elena"), h("b", null, ve.filter(m => m.gagne).length + " – " + ve.filter(m => !m.gagne).length)) : null));
+      ve.length ? h("div", { class: "m" }, h("div", { class: "grow" }, "Contre " + PV("partenairePrenom", "elle")), h("b", null, ve.filter(m => m.gagne).length + " – " + ve.filter(m => !m.gagne).length)) : null));
     if (titres.length) add(sc, h("div", { class: "card" }, h("div", { class: "small", style: "color:#8aa0bd;font-weight:700;margin-bottom:4px" }, "Ses titres"), titres.slice(0, 20).map(t => h("button", { class: "m", style: "width:100%;text-align:left", onclick: () => go(LvTourn, t.id) }, h("div", { class: "grow" }, t.annee + " · " + t.nom), h("span", { class: "tiny", style: "color:#8aa0bd" }, CAT_S(t.categorie))))));
     if (vl.length) add(sc, h("div", { class: "wkh" }, "Ses matchs contre toi"), lvBlocMatchs(vl, 30));
     add(sc, h("div", { class: "wkh" }, "Ses derniers matchs"), lvBlocMatchs(ms, 60), h("div", { style: "height:24px" }));
@@ -408,22 +408,22 @@ function LvCarriere() {
   return v;
 }
 
-/* ---------- La saison d'Elena ---------- */
-function LvElena() {
+/* ---------- La saison de ta partenaire ---------- */
+function LvPartenaire() {
   const ix = lvIdx();
   const v = h("div", { class: "view atp" }, h("div", { class: "top" }), navbar("", { color: "#c6f432" }));
   const sc = h("div", { class: "scroll" }); add(v, sc);
-  const j = ix && ix.byName[ELENA];
+  const j = ix && ix.byName[PARTENAIRE];
   if (!ix || !j) { add(sc, lvLoad()); return v; }
   const y = curYear();
   const ms = lvMatchsDe(j);
   const cl = bget("lv|jcl|" + j.id, () => q(sbq().from("base_classements").select("type,date,rang,points").eq("joueur_id", j.id).order("date")));
   const tech = cl && !cl.erreur ? cl.filter(c => c.type === "technique" && c.date.startsWith(String(y))) : [], race = cl && !cl.erreur ? cl.filter(c => c.type === "race") : [];
   const lt = tech[tech.length - 1], lr = race[race.length - 1];
-  add(sc, h("div", { style: "padding:4px 18px 10px" }, h("div", { class: "tiny", style: "color:#8aa0bd;font-weight:700" }, "SA SAISON " + y), h("div", { style: "font-size:28px;font-weight:800" }, ELENA), h("div", { class: "small", style: "color:#8aa0bd" }, [paysTxt(j.pays), j.age ? j.age + " ans" : null].filter(Boolean).join(" · "))));
+  add(sc, h("div", { style: "padding:4px 18px 10px" }, h("div", { class: "tiny", style: "color:#8aa0bd;font-weight:700" }, "SA SAISON " + y), h("div", { style: "font-size:28px;font-weight:800" }, PARTENAIRE), h("div", { class: "small", style: "color:#8aa0bd" }, [paysTxt(j.pays), j.age ? j.age + " ans" : null].filter(Boolean).join(" · "))));
   const my = ms && !ms.erreur ? ms.filter(m => m.t && m.t.annee === y) : [];
   const w = my.filter(m => m.gagne).length;
-  const titres = ix.t.filter(t => t.champion === ELENA && t.annee === y);
+  const titres = ix.t.filter(t => t.champion === PARTENAIRE && t.annee === y);
   const big = (l, x, s) => h("div", { class: "card grow", style: "margin:0;text-align:center;padding:10px 6px" }, h("div", { class: "tiny", style: "color:#8aa0bd" }, l), h("div", { style: "font-size:26px;font-weight:800" }, x), s ? h("div", { class: "tiny", style: "color:#8aa0bd" }, s) : null);
   add(sc, h("div", { class: "row", style: "gap:8px;padding:0 14px" }, big("CLASSEMENT", lt ? lt.rang : "—", lt ? nfr(lt.points) + " pts" : ""), big("RACE", lr ? lr.rang : "—", lr ? nfr(lr.points) + " pts" : ""), big("BILAN " + y, ms ? w + "–" + (my.length - w) : "…", titres.length ? titres.length + " titre" + (titres.length > 1 ? "s" : "") : "")));
   if (tech.length > 2) add(sc, h("div", { class: "card" }, h("div", { class: "small", style: "color:#8aa0bd;font-weight:700" }, "Son classement cette saison (de " + Math.max(...tech.map(c => c.rang)) + "e à " + Math.min(...tech.map(c => c.rang)) + "e)"), spark(tech.map(c => ({ r: c.rang })), 340, 70)));

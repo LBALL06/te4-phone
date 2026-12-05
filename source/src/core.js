@@ -1,3 +1,6 @@
+/* les noms et lieux de la partie : dans le contenu privé (tiroir base_telephone, ligne « prive »), jamais dans le code public */
+function MOI_RE() { const a = [PV("joueur", ""), PV("partenaire", "")].map(n => n.split(" ").pop()).filter(Boolean); return a.length ? new RegExp(a.join("|")) : /$^/; }
+function PV(k, d) { const p = (typeof D !== "undefined" && D && D.prive) || {}; return p[k] != null ? p[k] : d; }
 "use strict";
 const D = JSON.parse(document.getElementById("d").textContent);
 const IMG = window.__IMG || {};

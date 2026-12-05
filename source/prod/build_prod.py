@@ -15,7 +15,7 @@ def sub1(s, old, new, name):
 
 files = {f: open(SRC + f).read() for f in ["core.js","core2.js","apps1.js","apps1b.js","apps2.js","apps3.js","apps3b.js","gestures.js","init.js"]}
 # adresses mail : des adresses inventées (le dépôt est public)
-assert 'const ACC = { perso: "lucas@lucasball.te4", pro: "pro@lucasball.te4" };' in files["apps3.js"]
+assert 'const ACC = { perso: PV("mailPerso", "moi@te4.phone"), pro: PV("mailPro", "pro@te4.phone") };' in files["apps3.js"]
 # plus de messages de démo dans le futur
 files["init.js"] = re.sub(r'/\* deux messages de mercredi matin.*?\n(D\.msgs\.push\(\{ id: "dmo[12]".*?\n){2}', "", files["init.js"], count=1, flags=re.S)
 assert "dmo1" not in files["init.js"] and "dmo2" not in files["init.js"]
@@ -35,6 +35,8 @@ js = (open("source/prod/socle_boot.js").read() + "\n" + open("source/prod/sbshim
       + "\n" + open("source/prod/monde.js").read())
 assert "</script" not in js.lower()
 assert not re.search(r"[\w.+-]+@icloud\.com", js + data), "une vraie adresse mail est restée"
+# aucun nom ni lieu de la partie dans le code public : ils sont dans le contenu privé (ligne « prive » de base_telephone)
+assert not re.search(r"(?i)peninsula|rybakina|sofia markovic|bast0s135|lucasball|tour logistics", js + data), "un nom privé est resté dans le code"
 
 head = """<!doctype html>
 <html lang="fr">
