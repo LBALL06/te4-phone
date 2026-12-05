@@ -198,6 +198,21 @@ const TOOLS = [
       id: { type: "string", description: "L'id d'un résultat, pour le lire en entier" }
     } },
     annotations: { readOnlyHint: true, openWorldHint: false }
+  },
+  {
+    name: "resultatsATP",
+    title: "Verser l'ATP du jeu dans la base",
+    description: "Quand l'utilisateur te donne l'ATP du jeu (capture du tableau d'un tournoi, ou les résultats d'un tour), recopie-le ici, sans rien inventer : le tableau du premier tour de haut en bas, avec les « BYE », puis les résultats au fil des jours. Le serveur reconnaît les noms, place chaque match dans le tableau et dit ce qui reste à jouer ; le téléphone et le brief du matin s'en servent. Jamais pour la WTA (le serveur la joue lui-même).",
+    inputSchema: { type: "object", required: ["tournoi"], additionalProperties: false, properties: {
+      tournoi: { type: "string", description: "Le tournoi, comme dans le CALENDRIER (« Roland-Garros », « Halle »)" },
+      tableau: { type: "array", description: "Le premier tour, de haut en bas : une paire [joueur du haut, joueur du bas] par ligne, « BYE » compris", items: { type: "array", items: { type: "string" } } },
+      matchs: { type: "array", description: "Les résultats : chaque match avec ses deux joueurs, le vainqueur et le score tel qu'il est écrit", items: { type: "object", properties: {
+        a: { type: "string" }, b: { type: "string" }, vainqueur: { type: "string" }, score: { type: "string" },
+        tour: { type: "string", description: "Facultatif (T1, T2, T3, 8e, QF, SF, F)" }, date: { type: "string", description: "Facultatif : le jour du match, AAAA-MM-JJ (par défaut, la date de la partie)" } } } },
+      annee: { type: "integer", description: "Facultatif : l'année (par défaut, celle de la partie)" },
+      date: { type: "string", description: "Facultatif : le jour des résultats, AAAA-MM-JJ" }
+    } },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
   }
 ];
 
@@ -1024,15 +1039,33 @@ J.matchsDuJour = function (tab, prog, date) {
   }
   return out;
 };
-// un tableau ATP de la base (ordre = position dans tout le tableau, tours T1, T2… ou R1…)
-J.tableauDepuisBase = function (taille, matchs) {
-  const tours = J.toursDe(taille), slots = new Array(taille).fill(null), res = {};
-  const off = []; let o = 0; for (const t of tours) { off.push(o); o += taille / Math.pow(2, tours.indexOf(t) + 1); }
+// les noms des tours dans la base : F, SF, QF, « 8e » pour les huitièmes, puis T1, T2… depuis le premier tour (un tableau de 32 : T1, 8e, QF…)
+J.tourBase = (taille, tour) => {
+  const tours = J.toursDe(taille), k = tours.indexOf(tour), dist = tours.length - 1 - k;
+  return dist <= 2 ? tour : dist === 3 ? "8e" : "T" + (k + 1);
+};
+J.tourServeur = (taille, nom) => {
+  const tours = J.toursDe(taille);
+  if (["F", "SF", "QF"].includes(nom)) return nom;
+  if (nom === "8e") return tours[tours.length - 4];
+  const m = String(nom || "").match(/^[TR](\d)$/); return m ? tours[+m[1] - 1] : null;
+};
+J.offsetsTableau = taille => { const tours = J.toursDe(taille), off = []; let o = 0; for (let r = 0; r < tours.length; r++) { off.push(o); o += taille / Math.pow(2, r + 1); } return off; };
+// un tableau ATP de la base (ordre = position dans tout le tableau, de haut en bas, tour après tour) ;
+// slots : la place de chacun au premier tour (avec les « BYE »), gardée dans le tournoi quand on la connaît
+J.tableauDepuisBase = function (taille, matchs, slots0) {
+  const tours = J.toursDe(taille), off = J.offsetsTableau(taille), res = {};
+  const slots = Array.isArray(slots0) && slots0.length === taille ? slots0.slice() : new Array(taille).fill(null);
   for (const m of matchs) {
-    const t = J.TOUR_BASE[m.tour] || m.tour, k = tours.indexOf(t); if (k < 0 || m.ordre == null) continue;
-    const i = m.ordre - off[k]; if (i < 0) continue;
+    const t = J.tourServeur(taille, m.tour) || m.tour, k = tours.indexOf(t); if (k < 0 || m.ordre == null) continue;
+    const i = m.ordre - off[k]; if (i < 0 || i >= taille / Math.pow(2, k + 1)) continue;
     res[`${t}-${i}`] = { vainqueur: m.vainqueur, score: m.score, id: m.id, date: m.date || null };
-    if (k === 0) { slots[2 * i] = m.joueur_a; slots[2 * i + 1] = m.joueur_b; }
+    if (k === 0 && !slots0) { slots[2 * i] = m.joueur_a; slots[2 * i + 1] = m.joueur_b; }
+  }
+  // un « BYE » au premier tour : le joueur passe sans jouer
+  for (let i = 0; i < taille / 2; i++) {
+    const a = slots[2 * i], b = slots[2 * i + 1];
+    if (!res[`${tours[0]}-${i}`] && (a === "BYE" || b === "BYE") && a !== b) res[`${tours[0]}-${i}`] = { vainqueur: a === "BYE" ? b : a, score: "bye", bye: true };
   }
   return { taille, slots, resultats: res };
 };
@@ -1286,7 +1319,7 @@ J.nouvelleJournee = async function (code, args, rpc) {
     for (const c of (X.calendrier || []).filter(c => J.estWTA(c) && c.date_debut <= date && (c.date_fin || c.date_debut) >= date && !tabsExistants[c.id])) {
       const b = J.tournoiBase(c, X.tournois || []);
       const ms = b ? (await rpc("gpt_jour_matchs", { code, tournois: [b.id] })) || [] : [];
-      if (ms.length) tabsExistants[c.id] = Object.assign(J.tableauDepuisBase(J.tailleWTA(c) >= 96 ? 128 : J.tailleWTA(c) > 32 ? 64 : 32, ms), { cree: true, du: c.date_debut, au: c.date_fin || c.date_debut, categorie: J.categorieWTA(c), titre: c.titre, entrants: J.tailleWTA(c) });
+      if (ms.length) tabsExistants[c.id] = Object.assign(J.tableauDepuisBase(J.tailleWTA(c) >= 96 ? 128 : J.tailleWTA(c) > 32 ? 64 : 32, ms, (b.infos || {}).tableau || null), { cree: true, du: c.date_debut, au: c.date_fin || c.date_debut, categorie: J.categorieWTA(c), titre: c.titre, entrants: J.tailleWTA(c) });
     }
     const registre = (await rpc("gpt_wta_points", { code, du: J.addDays(date, -400), au: date })) || [];
     S = J.preparerWTA({ date, cal: X.calendrier || [], X, par, une, reglages, noms, programme, absentes, absences, absentesLe, registre, tabsExistants });
@@ -1294,7 +1327,7 @@ J.nouvelleJournee = async function (code, args, rpc) {
   const actifs = [];
   for (const { cal: c, base } of bases) {
     let tab = (S && S.tabs[c.id]) || (par("tableau").find(f => f.id === "tableau-" + c.id) || {}).data || null;
-    tab = tab || (base ? J.tableauDepuisBase(J.tailleDe(c, base) >= 96 ? 128 : J.tailleDe(c, base) > 32 ? 64 : 32, matchs.filter(m => m.tournoi_id === base.id)) : null);
+    tab = tab || (base ? J.tableauDepuisBase(J.tailleDe(c, base) >= 96 ? 128 : J.tailleDe(c, base) > 32 ? 64 : 32, matchs.filter(m => m.tournoi_id === base.id), (base.infos || {}).tableau || null) : null);
     if (!tab) continue;
     tournoisEnCours.push({ id: base ? base.id : c.id, cal: c.id, circuit: c.circuit, pays: paysTournoi });
     actifs.push({ c, base, tab, prog: J.programmeDe(Object.assign({ id: c.id, taille: tab.entrants || tab.taille }, c), c.circuit) });
@@ -1641,6 +1674,113 @@ J.finirWTA = function (S) {
 J.ligneMatch = (c, x, jour) => ({ id: `${c.id}-${x.cle}`, tournoi_id: c.id, circuit: "WTA", tour: x.tour, ordre: null, date: jour, joueur_a: x.a, joueur_b: x.b,
   vainqueur: x.vainqueur, score: x.score, ref: x.ref || null, stats: { duree: x.duree || null, simulation: true } });
 }
+// --- 09-atp.js ---
+{
+// TE4 2.0 — étape 6 : l'ATP vient du jeu. Le narrateur verse dans la base ce que l'utilisateur lui donne (captures du jeu) :
+// le tableau d'un tournoi (le premier tour, de haut en bas, avec les « BYE ») et les résultats, au fil des jours.
+// Le serveur reconnaît les noms, place chaque match dans le tableau, et le téléphone et le brief s'en servent.
+const J = globalThis.__TE4J;
+
+// un nom tel qu'on le lit sur une capture → le nom de la base (exact, sans accents, « C. Alcaraz », ou le nom de famille seul s'il est unique)
+J.nomATP = function (n, joueurs) {
+  const brut = String(n || "").trim();
+  if (!brut) return { nom: null };
+  if (/^bye$/i.test(brut)) return { nom: "BYE" };
+  const s = J.slug(brut), par = joueurs.parSlug[s];
+  if (par) return { nom: par.nom };
+  const m = brut.match(/^([A-Za-zÀ-ÿ])\.?\s+(.+)$/), fam = J.slug(m ? m[2] : brut.split(/\s+/).slice(-1)[0]);
+  const cands = (joueurs.parFamille[fam] || []).filter(j => !m || J.slug(j.nom)[0] === J.slug(m[1])[0]);
+  if (cands.length === 1) return { nom: cands[0].nom, devine: true };
+  return { nom: brut, inconnu: true };
+};
+J.indexJoueurs = function (liste) {
+  const parSlug = {}, parFamille = {};
+  for (const j of liste || []) {
+    parSlug[J.slug(j.nom)] = j;
+    const mots = J.slug(j.nom).split("-");
+    for (let k = 1; k < mots.length; k++) { const f = mots.slice(k).join("-"); (parFamille[f] = parFamille[f] || []).push(j); }
+  }
+  return { parSlug, parFamille };
+};
+J.tailleTableau = n => n <= 32 ? 32 : n <= 64 ? 64 : 128;
+
+J.resultatsATP = async function (code, args, rpc) {
+  const nomT = String(args.tournoi || "").trim();
+  if (!nomT) throw new Error("tournoi obligatoire (son nom ou sa ville, comme dans le CALENDRIER)");
+  const X = await rpc("gpt_atp_contexte", { code, annee: +args.annee || null });
+  const annee = X.annee, jour = /^\d{4}-\d{2}-\d{2}$/.test(String(args.date || "")) ? args.date : X.jour;
+  const s = J.slug(nomT);
+  // le tournoi : dans la base, sinon dans le calendrier (on le crée)
+  let t = (X.tournois || []).find(x => J.slug(x.nom) === s || J.slug(x.id).endsWith("-" + s)) || (X.tournois || []).find(x => J.slug(x.nom).includes(s) || s.includes(J.slug(x.nom)));
+  const cal = (X.calendrier || []).find(c => J.slug(c.titre) === s || J.slug(J.villeTournoi(c)) === s) || (X.calendrier || []).find(c => J.slug(c.titre).includes(s) || J.slug(J.villeTournoi(c)).includes(s) || s.includes(J.slug(J.villeTournoi(c))));
+  if (!t && !cal) return { texte: `Tournoi introuvable : « ${nomT} » (ni dans la base ${annee}, ni dans le calendrier ATP). Écris-le comme dans le CALENDRIER.` };
+  if (!t) {
+    const ville = J.villeTournoi(cal);
+    t = { id: `atp-${annee}-${J.slug(ville || cal.titre)}`, circuit: "ATP", annee, semaine: null, nom: ville || cal.titre, categorie: (cal.details || {}).categorie || null,
+      surface: (cal.details || {}).surface || null, taille: J.tailleDe(cal, null), champion: null, finaliste: null, score_finale: null, source: "jeu (narrateur)", infos: { debut: cal.date_debut } };
+  }
+  t.infos = Object.assign({}, t.infos || {});
+  const joueurs = J.indexJoueurs(X.joueurs);
+  const notes = [], inconnus = new Set();
+  const lire = n => { const r = J.nomATP(n, joueurs); if (r.inconnu) inconnus.add(r.nom); if (r.devine) notes.push(`« ${n} » lu comme ${r.nom}`); return r.nom; };
+
+  // le tableau : le premier tour de haut en bas, avec les BYE
+  const lignes = Array.isArray(args.tableau) ? args.tableau : [];
+  let taille = J.tailleTableau(t.taille || 32);
+  if (lignes.length) {
+    const paires = lignes.map(p => Array.isArray(p) ? p : [p && (p.a || p.joueur_a), p && (p.b || p.joueur_b)]);
+    taille = J.tailleTableau(paires.length * 2);
+    if (paires.length !== taille / 2) return { texte: `Le tableau doit avoir ${taille / 2} lignes au premier tour, BYE compris (reçu : ${paires.length}). Recopie-le de haut en bas, avec les « BYE ».` };
+    t.infos.tableau = paires.flatMap(([a, b]) => [lire(a), lire(b)]);
+    const vus = new Set(), deux = new Set();
+    for (const n of t.infos.tableau) if (n && n !== "BYE") { if (vus.has(n)) deux.add(n); vus.add(n); }
+    if (deux.size) return { texte: `Le tableau a des noms en double : ${[...deux].join(", ")}. Relis la capture (un nom mal lu ?) et renvoie le tableau entier. Rien n'a été enregistré.` };
+    if (!t.taille || t.taille > taille || t.taille <= taille / 2) t.taille = t.infos.tableau.filter(x => x && x !== "BYE").length;
+  }
+  const existants = (await rpc("gpt_jour_matchs", { code, tournois: [t.id] })) || [];
+  const tab = J.tableauDepuisBase(taille, existants, t.infos.tableau || null);
+  const tours = J.toursDe(taille), off = J.offsetsTableau(taille), out = new Map();
+  const ligne = (tour, i, a, b, v, score, date) => {
+    const k = tours.indexOf(tour), ordre = off[k] + i;
+    return { id: `${t.id}-${String(ordre).padStart(3, "0")}`, tournoi_id: t.id, circuit: "ATP", tour: J.tourBase(taille, tour), ordre, date: date || null,
+      joueur_a: a, joueur_b: b, vainqueur: v || null, score: score || null, doute: [a, b].some(x => inconnus.has(x)), ref: null, stats: null };
+  };
+  // (le tableau du premier tour se garde dans le tournoi : un match n'entre dans la base qu'une fois joué)
+  // les résultats : chaque match se retrouve dans le tableau par ses deux joueurs
+  const pasPlaces = [];
+  for (const r of Array.isArray(args.matchs) ? args.matchs : []) {
+    const a = lire(r.a || r.joueur_a), b = lire(r.b || r.joueur_b), v = lire(r.vainqueur);
+    if (!a || !b || !v || (v !== a && v !== b)) { notes.push(`ignoré (vainqueur pas parmi les deux joueurs) : ${r.a} – ${r.b}`); continue; }
+    let place = null;
+    for (const tour of tours) { for (const m of J.joueursDuTour(tab, tour)) if ((m.a === a && m.b === b) || (m.a === b && m.b === a)) { place = { tour, m }; break; } if (place) break; }
+    if (!place) { pasPlaces.push(r); continue; }
+    const { tour, m } = place;
+    tab.resultats[`${tour}-${m.i}`] = { vainqueur: v, score: r.score || null, date: r.date || jour };
+    out.set(`${tour}-${m.i}`, ligne(tour, m.i, m.a, m.b, v, r.score, r.date || jour));
+  }
+  // sans tableau connu, un résultat se garde quand même (hors du tableau : il ne fait pas avancer les tours)
+  for (const r of pasPlaces) {
+    const a = lire(r.a || r.joueur_a), b = lire(r.b || r.joueur_b), v = lire(r.vainqueur);
+    const tour = J.tourServeur(taille, String(r.tour || "")) || null;
+    out.set(`hors-${J.slug(a)}-${J.slug(b)}`, { id: `${t.id}-hors-${J.slug(a)}-${J.slug(b)}`, tournoi_id: t.id, circuit: "ATP", tour: tour ? J.tourBase(taille, tour) : (r.tour || null), ordre: null,
+      date: r.date || jour, joueur_a: a, joueur_b: b, vainqueur: v, score: r.score || null, doute: true, ref: null, stats: null });
+  }
+  // la finale jouée : le champion du tournoi
+  const fin = tab.resultats["F-0"];
+  if (fin && fin.vainqueur) { const f = J.joueursDuTour(tab, "F")[0]; t.champion = fin.vainqueur; t.finaliste = f && (f.a === fin.vainqueur ? f.b : f.a); t.score_finale = fin.score || null; }
+  const ecrit = await rpc("gpt_atp_ecrire", { code, tournoi: t, matchs: [...out.values()] });
+  // ce qui reste à jouer, pour que le narrateur sache où en est le tableau
+  const prochains = [];
+  for (const tour of tours) { const ms = J.joueursDuTour(tab, tour).filter(m => !m.res && m.a && m.b && m.a !== "BYE" && m.b !== "BYE"); if (ms.length) { prochains.push(`${J.tourBase(taille, tour)} : ` + ms.slice(0, 16).map(m => `${m.a} – ${m.b}`).join(" ; ") + (ms.length > 16 ? ` (+${ms.length - 16})` : "")); break; } }
+  const L = [`${t.nom} ${annee} : ${lignes.length ? "tableau du premier tour enregistré (" + t.taille + " joueurs) ; " : ""}${ecrit.matchs} résultat(s) enregistré(s) dans la base.`];
+  if (pasPlaces.length) L.push(`Pas placés dans le tableau (il manque le tableau du premier tour, ou les tours d'avant) : ${pasPlaces.map(r => `${r.a} – ${r.b}`).join(" ; ")}. Gardés à part ; demande la capture du tableau à l'utilisateur si tu ne l'as pas.`);
+  if (inconnus.size) L.push(`Noms inconnus dans la base (gardés tels quels, marqués à vérifier) : ${[...inconnus].join(", ")}.`);
+  if (notes.length) L.push([...new Set(notes)].join(" ; ") + ".");
+  if (t.champion) L.push(`Champion : ${t.champion} (bat ${t.finaliste} ${t.score_finale || ""}).`);
+  if (prochains.length) L.push("À jouer ensuite : " + prochains[0] + ".");
+  return { texte: L.join("\n"), tournoi: t.id };
+};
+}
 // ==== FIN DU BRIEF ====
 
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "POST, GET, OPTIONS, DELETE", "Access-Control-Allow-Headers": "*", "Access-Control-Expose-Headers": "Mcp-Session-Id" };
@@ -1665,6 +1805,7 @@ async function callTool(code, name, args) {
   if (name === "nouvelleJournee") return await globalThis.__TE4J.nouvelleJournee(code, args, rpc);
   if (name === "regles") return await globalThis.__TE4J.regles(code, args, rpc);
   if (name === "archives") return await globalThis.__TE4J.archives(code, args, rpc);
+  if (name === "resultatsATP") return await globalThis.__TE4J.resultatsATP(code, args, rpc);
   throw new Error("outil inconnu : " + name);
 }
 

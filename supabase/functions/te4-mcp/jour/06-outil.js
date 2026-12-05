@@ -66,7 +66,7 @@ J.nouvelleJournee = async function (code, args, rpc) {
     for (const c of (X.calendrier || []).filter(c => J.estWTA(c) && c.date_debut <= date && (c.date_fin || c.date_debut) >= date && !tabsExistants[c.id])) {
       const b = J.tournoiBase(c, X.tournois || []);
       const ms = b ? (await rpc("gpt_jour_matchs", { code, tournois: [b.id] })) || [] : [];
-      if (ms.length) tabsExistants[c.id] = Object.assign(J.tableauDepuisBase(J.tailleWTA(c) >= 96 ? 128 : J.tailleWTA(c) > 32 ? 64 : 32, ms), { cree: true, du: c.date_debut, au: c.date_fin || c.date_debut, categorie: J.categorieWTA(c), titre: c.titre, entrants: J.tailleWTA(c) });
+      if (ms.length) tabsExistants[c.id] = Object.assign(J.tableauDepuisBase(J.tailleWTA(c) >= 96 ? 128 : J.tailleWTA(c) > 32 ? 64 : 32, ms, (b.infos || {}).tableau || null), { cree: true, du: c.date_debut, au: c.date_fin || c.date_debut, categorie: J.categorieWTA(c), titre: c.titre, entrants: J.tailleWTA(c) });
     }
     const registre = (await rpc("gpt_wta_points", { code, du: J.addDays(date, -400), au: date })) || [];
     S = J.preparerWTA({ date, cal: X.calendrier || [], X, par, une, reglages, noms, programme, absentes, absences, absentesLe, registre, tabsExistants });
@@ -74,7 +74,7 @@ J.nouvelleJournee = async function (code, args, rpc) {
   const actifs = [];
   for (const { cal: c, base } of bases) {
     let tab = (S && S.tabs[c.id]) || (par("tableau").find(f => f.id === "tableau-" + c.id) || {}).data || null;
-    tab = tab || (base ? J.tableauDepuisBase(J.tailleDe(c, base) >= 96 ? 128 : J.tailleDe(c, base) > 32 ? 64 : 32, matchs.filter(m => m.tournoi_id === base.id)) : null);
+    tab = tab || (base ? J.tableauDepuisBase(J.tailleDe(c, base) >= 96 ? 128 : J.tailleDe(c, base) > 32 ? 64 : 32, matchs.filter(m => m.tournoi_id === base.id), (base.infos || {}).tableau || null) : null);
     if (!tab) continue;
     tournoisEnCours.push({ id: base ? base.id : c.id, cal: c.id, circuit: c.circuit, pays: paysTournoi });
     actifs.push({ c, base, tab, prog: J.programmeDe(Object.assign({ id: c.id, taille: tab.entrants || tab.taille }, c), c.circuit) });

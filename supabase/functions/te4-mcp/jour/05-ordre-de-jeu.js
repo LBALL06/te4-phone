@@ -92,15 +92,33 @@ J.matchsDuJour = function (tab, prog, date) {
   }
   return out;
 };
-// un tableau ATP de la base (ordre = position dans tout le tableau, tours T1, T2… ou R1…)
-J.tableauDepuisBase = function (taille, matchs) {
-  const tours = J.toursDe(taille), slots = new Array(taille).fill(null), res = {};
-  const off = []; let o = 0; for (const t of tours) { off.push(o); o += taille / Math.pow(2, tours.indexOf(t) + 1); }
+// les noms des tours dans la base : F, SF, QF, « 8e » pour les huitièmes, puis T1, T2… depuis le premier tour (un tableau de 32 : T1, 8e, QF…)
+J.tourBase = (taille, tour) => {
+  const tours = J.toursDe(taille), k = tours.indexOf(tour), dist = tours.length - 1 - k;
+  return dist <= 2 ? tour : dist === 3 ? "8e" : "T" + (k + 1);
+};
+J.tourServeur = (taille, nom) => {
+  const tours = J.toursDe(taille);
+  if (["F", "SF", "QF"].includes(nom)) return nom;
+  if (nom === "8e") return tours[tours.length - 4];
+  const m = String(nom || "").match(/^[TR](\d)$/); return m ? tours[+m[1] - 1] : null;
+};
+J.offsetsTableau = taille => { const tours = J.toursDe(taille), off = []; let o = 0; for (let r = 0; r < tours.length; r++) { off.push(o); o += taille / Math.pow(2, r + 1); } return off; };
+// un tableau ATP de la base (ordre = position dans tout le tableau, de haut en bas, tour après tour) ;
+// slots : la place de chacun au premier tour (avec les « BYE »), gardée dans le tournoi quand on la connaît
+J.tableauDepuisBase = function (taille, matchs, slots0) {
+  const tours = J.toursDe(taille), off = J.offsetsTableau(taille), res = {};
+  const slots = Array.isArray(slots0) && slots0.length === taille ? slots0.slice() : new Array(taille).fill(null);
   for (const m of matchs) {
-    const t = J.TOUR_BASE[m.tour] || m.tour, k = tours.indexOf(t); if (k < 0 || m.ordre == null) continue;
-    const i = m.ordre - off[k]; if (i < 0) continue;
+    const t = J.tourServeur(taille, m.tour) || m.tour, k = tours.indexOf(t); if (k < 0 || m.ordre == null) continue;
+    const i = m.ordre - off[k]; if (i < 0 || i >= taille / Math.pow(2, k + 1)) continue;
     res[`${t}-${i}`] = { vainqueur: m.vainqueur, score: m.score, id: m.id, date: m.date || null };
-    if (k === 0) { slots[2 * i] = m.joueur_a; slots[2 * i + 1] = m.joueur_b; }
+    if (k === 0 && !slots0) { slots[2 * i] = m.joueur_a; slots[2 * i + 1] = m.joueur_b; }
+  }
+  // un « BYE » au premier tour : le joueur passe sans jouer
+  for (let i = 0; i < taille / 2; i++) {
+    const a = slots[2 * i], b = slots[2 * i + 1];
+    if (!res[`${tours[0]}-${i}`] && (a === "BYE" || b === "BYE") && a !== b) res[`${tours[0]}-${i}`] = { vainqueur: a === "BYE" ? b : a, score: "bye", bye: true };
   }
   return { taille, slots, resultats: res };
 };
