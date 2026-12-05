@@ -15,7 +15,7 @@ J.CAT_CIRCUIT = new Set(["GRAND CHELEM", "WTA 1000", "WTA 500", "WTA 250", "FINA
 // les réglages du vivier (réglés sur dix saisons simulées : le niveau, les âges et le renouvellement restent ceux du circuit réel)
 J.VIVIER = { regensParMois: 2, bruitSaison: 0.12, rangDepart: [450, 650], forme: 0.5, declinNiveau: [[30, 10], [31, 25], [32, 40], [33, 65], [34, 95], [35, 130], [36, 170], [37, 210]],
   // le bas du classement : la carrière s'arrête plus tôt (le circuit coûte cher) ; une carrière dans le top 200 dure en moyenne 6 à 7 ans
-  arretBas: [[60, 26, 0.08], [100, 24, 0.14], [150, 23, 0.22]] };
+  arretBas: [[60, 28, 0.08], [100, 26, 0.14], [150, 25, 0.22]] };
 
 // les points qu'on a au rang r dans un classement donné (au-delà du dernier, la pente du bas du classement)
 J.pointsAuRang = function (classement, r) {
