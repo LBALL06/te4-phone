@@ -45,6 +45,8 @@ J.matchCompagne = async function (code, args, rpc) {
   let trouve = null;
   for (const f of par("tableau")) {
     const tab = f.data; if (!tab || !tab.slots) continue;
+    // les Finales : ses matchs de poule (le jour prévu ou avant)
+    if (tab.finales && !trouve) { const r = (tab.rr || []).find(r => (r.a === P || r.b === P) && !tab.resultats["RR-" + r.i] && r.jour <= date); if (r) { trouve = { f, tab, tour: "RR", m: { a: r.a, b: r.b, tour: "RR", i: r.i } }; break; } }
     for (const tour of J.toursDe(tab.taille)) {
       const m = J.joueursDuTour(tab, tour).find(x => x.a && x.b && (x.a === P || x.b === P) && !x.res);
       if (m) { trouve = { f, tab, tour, m }; break; }
@@ -64,8 +66,9 @@ J.matchCompagne = async function (code, args, rpc) {
   const jours = prog[tp[tp.length - tt.length + tt.indexOf(tour)]] || prog[tour] || [];
   if (jours.length && date < jours[0] && !args.forcer) return { texte: `Son ${tour} contre ${adv} est prévu à partir du ${jours[0]}, pas le ${date}. (forcer: true pour le jouer quand même.)` };
   // le contexte du moteur : le classement, les surfaces, et les modificateurs décidés par le narrateur avant le premier point
-  const S = { C: { une, noms, reglages }, classement: (X.classementWTA || []).map(j => ({ nom: j.nom, rang: j.rang, points: j.points, age: j.age, pays: j.pays })) };
-  const ctx = J.ctxWTA(S, c, tab, J.joueusesWTA(S));
+  const S = { C: { une, noms, reglages }, tabs: {}, registre: [], out: { fiches: [] }, classement: (X.classementWTA || []).map(j => ({ nom: j.nom, rang: j.rang, points: j.points, age: j.age, pays: j.pays })) };
+  if (J.etatVivier) J.etatVivier(S);
+  const ctx = J.ctxWTA(S, c, tab, J.joueusesWTA(S, date));
   const mods = {}; for (const [k, v] of Object.entries(args.modificateurs || {})) if (typeof v === "number" && isFinite(v)) mods[k] = Math.max(-30, Math.min(30, Math.round(v)));
   ctx.modsExtra = { [P]: mods };
   if (args.modificateurs_adversaire) { const ma = {}; for (const [k, v] of Object.entries(args.modificateurs_adversaire)) if (typeof v === "number" && isFinite(v)) ma[k] = Math.max(-30, Math.min(30, Math.round(v))); ctx.modsExtra[adv] = ma; }

@@ -43,9 +43,22 @@ J.programmeSemaine = function (lundi, taille) {
   for (const t of ["QF", "SF", "F"]) if (tours.includes(t)) out[t] = fin[t].map(k => J.addDays(lundi, k));
   return out;
 };
+// un tournoi sur deux semaines sans programme connu : deux jours par tour, les demies et la finale le second week-end
+J.programmeDeuxSemaines = function (debut, fin, taille, circuit) {
+  const tours = J.toursDe(taille), out = {}, nb = J.joursEntre(debut, fin);
+  const jF = circuit === "ATP" ? nb : nb - 1, jSF = jF - 2;
+  out.F = [J.addDays(debut, jF)]; out.SF = [J.addDays(debut, jSF)];
+  let j = jSF - 1;
+  for (let k = tours.length - 3; k >= 0; k--) { const d = Math.max(0, j - 1); out[tours[k]] = [J.addDays(debut, d), J.addDays(debut, Math.max(d, j))]; j = d - 1; }
+  out[tours[0]][0] = J.addDays(debut, 0);
+  return Object.fromEntries(tours.map(x => [x, out[x]]));
+};
 J.programmeDe = function (tournoi, circuit) {
   const k = J.cleProgramme(tournoi.id || tournoi.nom || "");
-  if (k && J.PROGRAMMES[k][circuit]) return J.PROGRAMMES[k][circuit];
+  // un programme écrit (CALENDRIER) ne vaut que pour son année
+  const p = k && J.PROGRAMMES[k][circuit];
+  if (p && String(Object.values(p)[0][0]).slice(0, 4) === String(tournoi.date_debut || "").slice(0, 4)) return p;
+  if (tournoi.date_fin && J.joursEntre(tournoi.date_debut, tournoi.date_fin) >= 9) return J.programmeDeuxSemaines(tournoi.date_debut, tournoi.date_fin, tournoi.taille || 32, circuit);
   return J.programmeSemaine(tournoi.date_debut, tournoi.taille || 32);
 };
 J.toursDuJour = function (prog, date) {

@@ -8,7 +8,8 @@ J.BAREME_WTA = { "GRAND CHELEM": [2000, 1300, 780, 430, 240, 130, 70, 10], "WTA 
   "WTA 500": [500, 325, 195, 108, 60, 32, 1], "WTA 250": [250, 163, 98, 54, 31, 1] };
 J.POIDS_CAT = { "GRAND CHELEM": 4, "WTA 1000": 3, "WTA 500": 2, "WTA 250": 1 };
 J.categorieWTA = cal => String((cal.details || {}).categorie || "").toUpperCase();
-J.estWTA = cal => cal && cal.type === "tournoi" && cal.circuit === "WTA" && !!J.BAREME_WTA[J.categorieWTA(cal)];
+J.estFinales = cal => cal && cal.type === "tournoi" && cal.circuit === "WTA" && J.categorieWTA(cal) === "WTA FINALS";
+J.estWTA = cal => cal && cal.type === "tournoi" && cal.circuit === "WTA" && (!!J.BAREME_WTA[J.categorieWTA(cal)] || J.estFinales(cal));
 J.tailleWTA = cal => {
   const c = J.categorieWTA(cal);
   if (c === "GRAND CHELEM") return 128;
@@ -28,8 +29,8 @@ J.entreesSemaine = function (lundi, tournois, classement, absentes, partenaire, 
     const veut = j => {
       if (gros) return true;
       const x = J.h01(`TE4-WTA-CHOIX|${lundi}|${j.nom}|${t.id}`), r = j.rang || 200;
-      if (c === "WTA 500") return x < (r <= 10 ? 0.5 : r <= 30 ? 0.65 : r <= 80 ? 0.5 : 0.3);
-      return x < (r <= 10 ? 0.03 : r <= 30 ? 0.25 : r <= 80 ? 0.5 : 0.7);
+      if (c === "WTA 500") return x < (r <= 10 ? 0.3 : r <= 30 ? 0.45 : r <= 80 ? 0.5 : 0.3);
+      return x < (r <= 10 ? 0.03 : r <= 30 ? 0.2 : r <= 80 ? 0.5 : 0.7);
     };
     const liste = [];
     for (const j of classement) { if (liste.length >= taille) break; if (libre(j) && veut(j)) liste.push(j.nom); }
@@ -63,7 +64,15 @@ J.tableauFini = tab => J.joueursDuTour(tab, "F").some(m => m.res);
 
 // le classement du lundi : la somme des points des 52 dernières semaines ; la Race : depuis le premier lundi de l'année
 // une joueuse = un seul nom, même si deux tableaux l'écrivent autrement (accents) : celui du classement d'avant s'il existe
-J.classementWTA = function (lundi, registre, infos, nomsConnus) {
+// courbe : les points du classement au lancement, rang par rang ; au-delà du 150e rang, le rang affiché suit cette courbe
+// (le circuit réel a des centaines de joueuses que la base ne connaît pas : 130 points, c'est autour du 450e rang, pas du 210e)
+J.rangSurCourbe = function (courbe, p) {
+  if (!courbe || !courbe.length || p <= 0) return null;
+  const n = courbe.length;
+  if (p >= courbe[n - 1]) { for (let r = 0; r < n; r++) if (courbe[r] <= p) return r + 1; return n; }
+  return Math.round(n * Math.pow(courbe[n - 1] / p, 1 / 1.3));
+};
+J.classementWTA = function (lundi, registre, infos, nomsConnus, courbe) {
   const tech = {}, race = {}, debut = J.addDays(lundi, -364), an = lundi.slice(0, 4), nom = {};
   for (const n of nomsConnus || []) nom[J.slug(n)] = n;
   for (const e of registre) {
@@ -74,8 +83,17 @@ J.classementWTA = function (lundi, registre, infos, nomsConnus) {
       if (e.date.slice(0, 4) === an) race[n] = (race[n] || 0) + p;
     }
   }
-  const lignes = (obj, type) => Object.entries(obj).filter(([, p]) => p > 0).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 300)
-    .map(([nom, points], i) => ({ circuit: "WTA", type, date: lundi, joueur_id: "wta-" + J.slug(nom), nom, rang: i + 1, points, source: "serveur" }));
+  const seuil = courbe && courbe.length >= 150 ? courbe[149] : null;
+  const lignes = (obj, type) => {
+    let avant = 0;
+    return Object.entries(obj).filter(([, p]) => p > 0).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 300)
+      .map(([nom, points], i) => {
+        let rang = i + 1;
+        if (type === "technique" && seuil != null && points < seuil) rang = Math.max(rang, J.rangSurCourbe(courbe, points) || rang);
+        rang = Math.max(rang, avant + 1); avant = rang;
+        return { circuit: "WTA", type, date: lundi, joueur_id: "wta-" + J.slug(nom), nom, rang, points, source: "serveur" };
+      });
+  };
   return { technique: lignes(tech, "technique"), race: lignes(race, "race"), infos };
 };
 
@@ -83,7 +101,7 @@ J.classementWTA = function (lundi, registre, infos, nomsConnus) {
 // J.preparerWTA joue les jours sautés, puis, pour aujourd'hui, le classement du lundi et les tableaux du premier jour ;
 // J.jouerWTA joue les matchs d'aujourd'hui (avec l'ordre de jeu du site où il est, pour les heures) ; J.finirWTA range tout.
 J.preparerWTA = function (C) {
-  const S = { C, out: { fiches: [], matchs: [], blessures: [], classements: [], registre: [], secours: [] }, tabs: Object.assign({}, C.tabsExistants || {}),
+  const S = { C, out: { fiches: [], matchs: [], blessures: [], classements: [], registre: [], secours: [], regens: [], retraites: [] }, tabs: Object.assign({}, C.tabsExistants || {}),
     registre: (C.registre || []).slice(), sesTournois: new Set(((C.programme.tournois || {}).partenaire) || []),
     classement: (C.X.classementWTA || []).map(j => ({ nom: j.nom, rang: j.rang, points: j.points, age: j.age, pays: j.pays })) };
   const etat = C.une("wta-etat") || {};
@@ -98,9 +116,15 @@ J.actifsWTA = (S, jour) => (S.C.cal || []).filter(c => J.estWTA(c) && c.date_deb
 // et ceux qui viennent de finir sans être finis (le dernier match était celui de la compagne, pas encore joué) : le secours les termine
 J.aFinirWTA = (S, jour) => (S.C.cal || []).filter(c => J.estWTA(c) && (c.date_fin || c.date_debut) < jour && S.tabs[c.id] && !S.tabs[c.id].points);
 // les joueuses (classement, âge, pays) et le contexte du moteur pour un tournoi
-J.joueusesWTA = function (S) {
-  const joueuses = {}, parSlug = {};
-  for (const j of S.classement) parSlug[J.slug(j.nom)] = joueuses[j.nom] = { points: j.points, rang: j.rang, age: j.age, pays: j.pays };
+// la force d'une joueuse pour le moteur des matchs : surtout son niveau (11-vivier.js : ses points au lancement, l'âge, le potentiel
+// des jeunes), un peu sa forme (ses points du moment) ; sans ça, une joueuse qui perd des points perd aussi sa force et dégringole
+J.forceWTA = function (S, j, lundi) {
+  const p = Math.max(1, j.points || 1), v = J.valeurWTA && S.V ? J.valeurWTA(S, j.nom, lundi) : 0;
+  return v > 0 ? Math.round(Math.pow(v, 0.75) * Math.pow(p, 0.25)) : p;
+};
+J.joueusesWTA = function (S, jour) {
+  const joueuses = {}, parSlug = {}, lundi = jour ? J.lundiDe(jour) : null;
+  for (const j of S.classement) parSlug[J.slug(j.nom)] = joueuses[j.nom] = { points: lundi ? J.forceWTA(S, j, lundi) : j.points, rang: j.rang, age: j.age, pays: j.pays, rangPot: j.rangPot };
   return { joueuses, parSlug };
 };
 J.ctxWTA = function (S, c, tab, J0) {
@@ -110,25 +134,79 @@ J.ctxWTA = function (S, c, tab, J0) {
   return { joueuses: J0.joueuses, surfaces: C.une("wta-surfaces") || {}, surface, partenaire: C.noms.partenaire,
     pays: /Paris|Lyon|Metz|Strasbourg|Rouen/i.test(J.villeTournoi(c)) ? "France" : null, regles: C.reglages.regles || null };
 };
-J.progWTA = (c, tab) => J.programmeDe(Object.assign({ id: c.id, taille: tab.entrants || tab.taille }, c), "WTA");
+J.progWTA = (c, tab) => tab && tab.finales ? { SF: [J.addDays(tab.au, -1)], F: [tab.au] } : J.programmeDe(Object.assign({ id: c.id, taille: tab.entrants || tab.taille }, c), "WTA");
+// les Finales : les 8 premières de la Race, deux poules de 4 (1, 4, 5, 8 / 2, 3, 6, 7), trois matchs chacune, puis demies et finale
+J.creerFinales = function (S, c, jour, absentes) {
+  const an = jour.slice(0, 4), race = {};
+  for (const e of S.registre) if (e.date.slice(0, 4) === an && e.date <= jour) for (const [n, p] of Object.entries(e.points || {})) race[n] = (race[n] || 0) + p;
+  const q = Object.entries(race).filter(([n]) => !absentes.has(n)).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 8).map(([n]) => n);
+  if (q.length < 8) return null;
+  const groupes = [[q[0], q[3], q[4], q[7]], [q[1], q[2], q[5], q[6]]], rr = [];
+  const paires = [[0, 1], [2, 3], [0, 2], [1, 3], [0, 3], [1, 2]];
+  // les poules jusqu'à l'avant-veille de la finale, un groupe par jour en alternance ; la veille, les demies ; le dernier jour, la finale
+  const au = c.date_fin || J.addDays(c.date_debut, 7), dernier = Math.max(2, J.joursEntre(c.date_debut, au) - 2);
+  groupes.forEach((g, gi) => paires.forEach(([x, y], k) => rr.push({ g: gi, a: g[x], b: g[y], i: rr.length, jour: J.addDays(c.date_debut, Math.min(dernier, gi + 2 * Math.floor(k / 2))) })));
+  return { finales: true, taille: 4, slots: [null, null, null, null], resultats: {}, groupes, rr, du: c.date_debut, au, categorie: "FINALS", titre: c.titre };
+};
+// le classement d'une poule : victoires, puis le face-à-face, puis les sets
+J.classementPoule = function (tab, gi) {
+  const g = tab.groupes[gi], v = {}, sets = {};
+  for (const n of g) { v[n] = 0; sets[n] = 0; }
+  for (const m of tab.rr.filter(m => m.g === gi)) {
+    const r = tab.resultats["RR-" + m.i]; if (!r || !r.vainqueur) continue;
+    v[r.vainqueur]++;
+    const nb = String(r.score || "").split(",").length; sets[r.vainqueur] += 2; sets[r.vainqueur === m.a ? m.b : m.a] += nb - 2;
+  }
+  const duel = (x, y) => { const m = tab.rr.find(m => m.g === gi && ((m.a === x && m.b === y) || (m.a === y && m.b === x))); const r = m && tab.resultats["RR-" + m.i]; return r ? (r.vainqueur === x ? -1 : 1) : 0; };
+  return g.slice().sort((x, y) => v[y] - v[x] || duel(x, y) || sets[y] - sets[x]);
+};
+J.pointsFinales = function (tab) {
+  const pts = {};
+  for (const m of tab.rr) { const r = tab.resultats["RR-" + m.i]; if (r && r.vainqueur) pts[r.vainqueur] = (pts[r.vainqueur] || 0) + 200; }
+  for (const m of J.joueursDuTour(tab, "SF")) if (m.res && m.res.vainqueur) pts[m.res.vainqueur] = (pts[m.res.vainqueur] || 0) + 400;
+  for (const m of J.joueursDuTour(tab, "F")) if (m.res && m.res.vainqueur) pts[m.res.vainqueur] = (pts[m.res.vainqueur] || 0) + 500;
+  for (const g of tab.groupes) for (const n of g) if (!pts[n]) pts[n] = 0;
+  return pts;
+};
+// le jour des Finales : les matchs de poule du jour, puis les demies quand les poules sont finies
+J.jouerFinales = function (S, c, tab, jour, ctx, secours) {
+  const out = [], P = S.C.noms.partenaire;
+  for (const m of tab.rr) {
+    if (tab.resultats["RR-" + m.i]) continue;
+    const enRetard = m.jour < jour, aujourdhui = m.jour === jour;
+    if (!aujourdhui && !enRetard) continue;
+    const elle = m.a === P || m.b === P;
+    if (elle && aujourdhui && !secours) { out.push({ cle: "RR-" + m.i, a: m.a, b: m.b, attente: "le match de la compagne (son propre outil)" }); continue; }
+    if (!elle && enRetard && !secours) continue;
+    if (secours && !(elle && enRetard)) continue;
+    const x = J.unMatchWTA(tab, { a: m.a, b: m.b, tour: "RR", i: m.i }, m.jour, J.villeTournoi(c), ctx);
+    if (secours) x.secours = true;
+    out.push(x);
+  }
+  // les demies : le 1er d'une poule contre le 2e de l'autre
+  if (!tab.slots[0] && tab.rr.every(m => tab.resultats["RR-" + m.i])) { const A = J.classementPoule(tab, 0), B = J.classementPoule(tab, 1); tab.slots = [A[0], B[1], B[0], A[1]]; }
+  return out;
+};
 // un tournoi fini : ses points, ajoutés le lundi d'après (le classement de ce lundi les compte)
 J.pointsSiFiniWTA = function (S, c, tab) {
   if (tab.points || !J.tableauFini(tab)) return;
   tab.points = true;
-  const e = { tournoi: c.id, categorie: tab.categorie, date: J.addDays(tab.au, 1), points: J.pointsTableau(tab, tab.categorie), source: "serveur" };
+  const e = { tournoi: c.id, categorie: tab.categorie, date: J.addDays(tab.au, 1), points: tab.finales ? J.pointsFinales(tab) : J.pointsTableau(tab, tab.categorie), source: "serveur" };
   S.registre.push(e); S.out.registre.push(e);
   S.out.fiches.push({ id: `wtapts-${e.date}-${J.slug(c.id)}`, type: "wta-points", titre: `Points WTA — ${c.titre} (ajoutés le ${e.date})`, data: e });
 };
 // au début de chaque jour : le match de la compagne resté en plan un jour d'avant (son outil n'a pas servi) est joué au jour prévu
 // et signalé dans le brief ; un tournoi qu'il terminait reçoit ses points avant le classement du lundi
 J.secoursWTA = function (S, jour) {
-  const C = S.C, J0 = J.joueusesWTA(S);
+  const C = S.C, J0 = J.joueusesWTA(S, jour);
   for (const c of J.actifsWTA(S, jour).concat(J.aFinirWTA(S, jour))) {
     const tab = S.tabs[c.id];
     if (!tab) continue;
     const ctx = J.ctxWTA(S, c, tab, J0);
-    for (const m of J.matchsEnRetard(tab, J.progWTA(c, tab), jour, C.noms.partenaire)) {
-      const x = Object.assign(J.unMatchWTA(tab, m, m.jour, J.villeTournoi(c), ctx), { secours: true });
+    const retard = J.matchsEnRetard(tab, J.progWTA(c, tab), jour, C.noms.partenaire).map(m => () => Object.assign(J.unMatchWTA(tab, m, m.jour, J.villeTournoi(c), ctx), { secours: true, jour: m.jour }));
+    if (tab.finales) for (const x of J.jouerFinales(S, c, tab, jour, ctx, true)) retard.push(() => Object.assign(x, { jour: (tab.rr.find(r => "RR-" + r.i === x.cle) || {}).jour }));
+    for (const jouer of retard) {
+      const x = jouer(), m = { jour: x.jour };
       S.out.secours.push(Object.assign({ tournoi: c.titre, date: m.jour }, x));
       for (const bl of (x.blesses || [])) { S.out.blessures.push(Object.assign({ date: m.jour }, bl)); if (C.absences) C.absences.push({ nom: bl.nom, du: m.jour, jours: 7 * bl.semaines }); }
       S.out.fiches.push({ id: `resultats-${c.id}-${m.jour}-secours`, type: "resultats-jour", titre: `Résultats ${c.titre} ${m.jour} (secours)`, data: { date: m.jour, tournoi: c.id, circuit: "WTA", matchs: [x] } });
@@ -142,18 +220,29 @@ J.debutJourWTA = function (S, jour) {
   J.secoursWTA(S, jour);
   // le lundi : le classement et la Race (sauf s'il existe déjà dans la base)
   if (new Date(jour + "T12:00:00Z").getUTCDay() === 1 && C.X.dateWTA !== jour) {
-    const cl = J.classementWTA(jour, S.registre, null, S.classement.map(j => j.nom));
+    // le circuit secondaire de la semaine écoulée, la regen du mois, puis le classement (11-vivier.js)
+    if (J.secondaireWTA) { J.secondaireWTA(S, jour); const rg = J.nouvelleRegen(S, jour); if (rg) S.out.regens.push(rg); }
+    const cl = J.classementWTA(jour, S.registre, null, S.classement.map(j => j.nom), S.V && S.V.courbe);
     if (cl.technique.length) {
       S.out.classements.push(...cl.technique, ...cl.race);
       const infos = {}; for (const j of S.classement) infos[j.nom] = j;
-      S.classement = cl.technique.map(l => Object.assign({}, infos[l.nom] || {}, { nom: l.nom, rang: l.rang, points: l.points }));
+      const reg = J.infosRegens ? J.infosRegens(S, jour) : {};
+      S.classement = cl.technique.map(l => Object.assign({}, infos[l.nom] || {}, reg[l.nom] || {}, { nom: l.nom, rang: l.rang, points: l.points }));
     }
+    if (J.retraitesWTA) S.out.retraites.push(...J.retraitesWTA(S, jour));
   }
   // les tableaux du premier jour, tous ensemble pour la semaine
-  const nouveaux = J.actifsWTA(S, jour).filter(c => !S.tabs[c.id]);
+  let nouveaux = J.actifsWTA(S, jour).filter(c => !S.tabs[c.id]);
   if (!nouveaux.length) return;
-  const prises = Object.values(S.tabs).filter(t => (t.au || "") >= jour).flatMap(t => t.slots.filter(x => x && x !== "BYE"));
-  const entrees = J.entreesSemaine(J.lundiDe(jour), nouveaux, S.classement, C.absentesLe ? C.absentesLe(jour) : C.absentes, C.noms.partenaire, S.sesTournois, prises);
+  // absentes : blessées, en pause, et retraitées (elles ne s'inscrivent plus nulle part)
+  if (J.etatVivier) J.etatVivier(S);
+  const absentes = new Set(C.absentesLe ? C.absentesLe(jour) : C.absentes || []);
+  if (S.V) for (const n of Object.values(S.V.retraites).flat()) absentes.add(n);
+  for (const c of nouveaux.filter(J.estFinales)) { const tab = J.creerFinales(S, c, jour, absentes); if (tab) S.tabs[c.id] = tab; }
+  nouveaux = nouveaux.filter(c => !J.estFinales(c));
+  if (!nouveaux.length) return;
+  const prises = Object.values(S.tabs).filter(t => (t.au || "") >= jour).flatMap(t => t.slots.concat(t.groupes ? t.groupes.flat() : []).filter(x => x && x !== "BYE"));
+  const entrees = J.entreesSemaine(J.lundiDe(jour), nouveaux, S.classement, absentes, C.noms.partenaire, S.sesTournois, prises);
   for (const c of nouveaux) {
     const choisies = S.classement.filter(j => entrees[c.id].includes(j.nom));
     for (const n of entrees[c.id]) if (!choisies.some(j => j.nom === n)) choisies.push({ nom: n, rang: 999 });
@@ -162,11 +251,13 @@ J.debutJourWTA = function (S, jour) {
   }
 };
 J.jouerWTA = function (S, jour, grilles) {
-  const C = S.C, J0 = J.joueusesWTA(S);
+  if (J.etatVivier) J.etatVivier(S);
+  const C = S.C, J0 = J.joueusesWTA(S, jour);
   for (const c of J.actifsWTA(S, jour)) {
     const tab = S.tabs[c.id];
     if (!tab) continue;
-    const res = J.simulerJour(tab, J.progWTA(c, tab), jour, J.villeTournoi(c), J.ctxWTA(S, c, tab, J0));
+    const ctx = J.ctxWTA(S, c, tab, J0);
+    const res = (tab.finales ? J.jouerFinales(S, c, tab, jour, ctx, false) : []).concat(J.simulerJour(tab, J.progWTA(c, tab), jour, J.villeTournoi(c), ctx));
     J.heuresDuJour(res, grilles && grilles[c.id], "11:00");
     for (const x of res) if (x.fin && tab.resultats[x.cle]) tab.resultats[x.cle].fin = x.fin;
     for (const x of res) for (const bl of (x.blesses || [])) { S.out.blessures.push(Object.assign({ date: jour }, bl)); if (C.absences) C.absences.push({ nom: bl.nom, du: jour, jours: 7 * bl.semaines }); }
@@ -179,6 +270,7 @@ J.jouerWTA = function (S, jour, grilles) {
 J.finirWTA = function (S) {
   if (S.dejaJoue) return S.out;
   for (const [id, tab] of Object.entries(S.tabs)) if ((tab.au || "9999") >= J.addDays(S.premier, -1)) S.out.fiches.push({ id: "tableau-" + id, type: "tableau", titre: "Tableau " + (tab.titre || id), data: tab });
+  if (J.finirVivier) J.finirVivier(S);
   S.out.fiches.push({ id: "wta-etat", type: "wta-etat", titre: "La WTA du serveur : jusqu'où les jours sont joués", data: { jusqua: S.C.date } });
   return S.out;
 };
