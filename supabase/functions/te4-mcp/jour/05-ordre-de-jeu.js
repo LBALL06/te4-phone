@@ -83,12 +83,14 @@ J.joueursDuTour = function (tab, tour) {
   return m;
 };
 // en Grand Chelem, la moitié haute joue le premier jour du tour, la moitié basse le lendemain
+// tab.jours : le jour fixé d'un match précis (« QF-1 » → « 2027-06-02 »), quand le vrai programme ne suit pas la moitié haute puis la basse
 J.matchsDuJour = function (tab, prog, date) {
-  const out = [];
+  const out = [], fixe = tab.jours || {};
   for (const { tour, partie, nbJours } of J.toursDuJour(prog, date)) {
     const ms = J.joueursDuTour(tab, tour), n = ms.length;
-    if (nbJours === 1 || n <= 1) out.push(...ms);
-    else { const par = Math.ceil(n / nbJours); out.push(...ms.slice(partie * par, (partie + 1) * par)); }
+    let du = nbJours === 1 || n <= 1 ? ms : ms.slice(partie * Math.ceil(n / nbJours), (partie + 1) * Math.ceil(n / nbJours));
+    du = du.filter(m => !fixe[`${tour}-${m.i}`]).concat(ms.filter(m => fixe[`${tour}-${m.i}`] === date));
+    out.push(...du);
   }
   return out;
 };
@@ -244,21 +246,24 @@ J.simulerJour = function (tab, prog, date, ville, ctx) {
   }
   return out;
 };
+// le vrai nom du tour pour la clé du tirage (un tableau repris en cours de tournoi a des tours décalés : son « R1 » est le R3)
+J.tourReel = (tab, tour) => { const m = /^R(\d)$/.exec(tour); return m && tab && tab.decalage ? "R" + (+m[1] + tab.decalage) : tour; };
 // un match simulé (le moteur de SIMULATION DES MATCHS), écrit dans le tableau
 J.unMatchWTA = function (tab, m, date, ville, ctx) {
   {
     const ja = ctx.joueuses[m.a] || {}, jb = ctx.joueuses[m.b] || {};
-    const ba = J.blessure(date, ville, m.tour, m.a, ja.age || 25, ja.charge || 0, ja.rechute || 0);
-    const bb = J.blessure(date, ville, m.tour, m.b, jb.age || 25, jb.charge || 0, jb.rechute || 0);
+    const ba = J.blessure(date, ville, J.tourReel(tab, m.tour), m.a, ja.age || 25, ja.charge || 0, ja.rechute || 0);
+    const bb = J.blessure(date, ville, J.tourReel(tab, m.tour), m.b, jb.age || 25, jb.charge || 0, jb.rechute || 0);
     let res;
     if (ba && ba[0] === "forfait") res = { vainqueur: m.b, perdant: m.a, score: "w.o.", texte: `${m.b} bat ${m.a} par forfait`, forfait: m.a, blessure: ba };
     else if (bb && bb[0] === "forfait") res = { vainqueur: m.a, perdant: m.b, score: "w.o.", texte: `${m.a} bat ${m.b} par forfait`, forfait: m.b, blessure: bb };
     else {
-      const ma = J.modificateurs(m.a, ctx), mb = J.modificateurs(m.b, ctx);
+      // modsExtra : les modificateurs décidés par le narrateur avant le match (forme, fatigue…), qui s'ajoutent à ceux de la base
+      const ex = ctx.modsExtra || {}, ma = Object.assign(J.modificateurs(m.a, ctx), ex[m.a] || {}), mb = Object.assign(J.modificateurs(m.b, ctx), ex[m.b] || {});
       if (ba && ba[0] === "gêne") ma.blessure = ba[1];
       if (bb && bb[0] === "gêne") mb.blessure = bb[1];
       const ab = ba && ba[0] === "abandon" ? m.a : bb && bb[0] === "abandon" ? m.b : null;
-      res = J.match(date, ville, m.tour, m.a, ja.points || ["rang", ja.rang || 150], ma, m.b, jb.points || ["rang", jb.rang || 150], mb, ab, false, ctx.regles || null);
+      res = J.match(date, ville, J.tourReel(tab, m.tour), m.a, ja.points || ["rang", ja.rang || 150], ma, m.b, jb.points || ["rang", jb.rang || 150], mb, ab, false, ctx.regles || null);
       res.blessure = ab === m.a ? ba : ab === m.b ? bb : null;
       res.duree = J.dureeMatch(res);
     }

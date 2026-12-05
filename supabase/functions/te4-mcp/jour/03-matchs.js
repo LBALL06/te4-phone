@@ -85,7 +85,9 @@ J.match = function (date, ville, tour, A, pa, ma, B, pb, mb, ab = null, stb = fa
   const sets = []; let srv = 0, wa = 0, wb = 0;
   const sr = r.choice([0, 1, 1, 2]), gr = r.randrange(1, 10);
   const tb = Math.min(.9, Math.max(.1, .5 + .9 * (ha - hb)));
-  const res = { A, B, ref, p, ea, eb, sets, abandon: null, stb: false };
+  // deroule : pour chaque set, les jeux dans l'ordre, [qui sert, qui gagne] (le récit s'appuie dessus ; ça ne change rien au tirage)
+  const deroule = [];
+  const res = { A, B, ref, p, ea, eb, sets, abandon: null, stb: false, deroule };
   const fin = `  [P(${A}) = ${(p * 100).toFixed(0)}% · réf ${ref}]`;
   const sc = (w, x) => sets.map(([a, b, t]) => (w === A ? `${a}-${b}` : `${b}-${a}`) + (t !== null ? `(${t})` : "")).concat(x ? [x] : []).join(", ");
   const finir = (w, l, texte) => Object.assign(res, { vainqueur: w, perdant: l, score: texte, texte: `${w} bat ${l} ${texte}` });
@@ -102,6 +104,7 @@ J.match = function (date, ville, tour, A, pa, ma, B, pb, mb, ab = null, stb = fa
     const tbIci = R.tieBreak === "tous" || (R.tieBreak === "pas-au-dernier" && !dernier);
     const seuilTb = dernier ? R.jeuxDernierSet : G;
     let a = 0, b = 0;
+    const jeux = []; deroule.push(jeux);
     const fini = () => {
       if (J.reglesParDefaut(R)) return a === 7 || b === 7 || (Math.max(a, b) === 6 && Math.abs(a - b) >= 2) || (a === 6 && b === 6);
       if (tbIci && a === seuilTb && b === seuilTb) return true;
@@ -113,7 +116,8 @@ J.match = function (date, ville, tour, A, pa, ma, B, pb, mb, ab = null, stb = fa
         const w = ab === A ? B : A; res.abandon = ab;
         finir(w, ab, sc(w, w === A ? `${a}-${b}` : `${b}-${a}`) + " ab."); res.texte += fin; return res;
       }
-      if (r.random() < (srv === 0 ? ha : 1 - hb)) a++; else b++;
+      const serveur = srv === 0 ? A : B;
+      if (r.random() < (srv === 0 ? ha : 1 - hb)) { a++; jeux.push([serveur, A]); } else { b++; jeux.push([serveur, B]); }
       srv = 1 - srv;
     }
     let t = null;

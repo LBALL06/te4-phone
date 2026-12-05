@@ -213,6 +213,37 @@ const TOOLS = [
       date: { type: "string", description: "Facultatif : le jour des résultats, AAAA-MM-JJ" }
     } },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+  },
+  {
+    name: "matchCompagne",
+    title: "Le match de ta compagne",
+    description: "Juste avant le premier point de son match (jamais avant) : le serveur trouve son match dans le tableau, joue la blessure puis le match avec le code de SIMULATION DES MATCHS, l'écrit dans le tableau et renvoie le vrai score, la réf et le déroulé jeu par jeu (qui sert, qui prend chaque jeu). Raconte-le set par set avec ce déroulé : les points s'inventent, jamais les jeux. Un deuxième appel le même jour renvoie le même résultat. Les modificateurs (forme, fatigue…) se décident avant l'appel, avec les règles de SIMULATION DES MATCHS, et ne changent plus.",
+    inputSchema: { type: "object", additionalProperties: false, properties: {
+      adversaire: { type: "string", description: "Son adversaire, pour vérifier (facultatif)" },
+      modificateurs: { type: "object", description: "Ses modificateurs du jour, par exemple { \"forme\": 10, \"fatigue\": -5 } (la surface, le domicile, l'âge viennent déjà de la base)", additionalProperties: { type: "number" } },
+      modificateurs_adversaire: { type: "object", description: "Ceux de l'adversaire, si les règles en donnent", additionalProperties: { type: "number" } },
+      date: { type: "string", description: "Facultatif : le jour du match, AAAA-MM-JJ (par défaut, la date de la partie)" },
+      forcer: { type: "boolean", description: "true seulement pour jouer un match avant le jour prévu par le programme" }
+    } },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+  },
+  {
+    name: "simulerMatch",
+    title: "Simuler un autre match",
+    description: "Pour un match que ni le jeu ni le serveur ne jouent : une exhibition, un match de Laver Cup sans le joueur, un match qu'on veut voir. Même code que SIMULATION DES MATCHS (blessure puis match, même clé : date, ville, tour) : renvoie le vrai score, la réf et le déroulé jeu par jeu ; le même appel redonne le même score. Jamais pour un match du tableau WTA (le serveur le joue) ni pour le match de ta compagne (matchCompagne).",
+    inputSchema: { type: "object", required: ["a", "b", "ville"], additionalProperties: false, properties: {
+      a: { type: "string" }, b: { type: "string" },
+      ville: { type: "string", description: "Comme dans le CALENDRIER (« Londres », « Riyad »)" },
+      date: { type: "string", description: "Facultatif : AAAA-MM-JJ (par défaut, la date de la partie)" },
+      tour: { type: "string", description: "Q1, Q2, Q3, R1, R2, R3, R4, QF, SF, F ou RR (par défaut RR : exhibitions, poules)" },
+      sets_gagnants: { type: "integer", description: "2 (par défaut) ou 3" },
+      super_tie_break: { type: "boolean", description: "true : un super jeu décisif à la place du dernier set" },
+      rang_a: { type: "integer", description: "Le rang à prendre si a n'est pas au classement (une légende, une regen)" },
+      rang_b: { type: "integer" },
+      modificateurs_a: { type: "object", additionalProperties: { type: "number" } },
+      modificateurs_b: { type: "object", additionalProperties: { type: "number" } }
+    } },
+    annotations: { readOnlyHint: true, openWorldHint: false }
   }
 ];
 
@@ -639,7 +670,9 @@ J.match = function (date, ville, tour, A, pa, ma, B, pb, mb, ab = null, stb = fa
   const sets = []; let srv = 0, wa = 0, wb = 0;
   const sr = r.choice([0, 1, 1, 2]), gr = r.randrange(1, 10);
   const tb = Math.min(.9, Math.max(.1, .5 + .9 * (ha - hb)));
-  const res = { A, B, ref, p, ea, eb, sets, abandon: null, stb: false };
+  // deroule : pour chaque set, les jeux dans l'ordre, [qui sert, qui gagne] (le récit s'appuie dessus ; ça ne change rien au tirage)
+  const deroule = [];
+  const res = { A, B, ref, p, ea, eb, sets, abandon: null, stb: false, deroule };
   const fin = `  [P(${A}) = ${(p * 100).toFixed(0)}% · réf ${ref}]`;
   const sc = (w, x) => sets.map(([a, b, t]) => (w === A ? `${a}-${b}` : `${b}-${a}`) + (t !== null ? `(${t})` : "")).concat(x ? [x] : []).join(", ");
   const finir = (w, l, texte) => Object.assign(res, { vainqueur: w, perdant: l, score: texte, texte: `${w} bat ${l} ${texte}` });
@@ -656,6 +689,7 @@ J.match = function (date, ville, tour, A, pa, ma, B, pb, mb, ab = null, stb = fa
     const tbIci = R.tieBreak === "tous" || (R.tieBreak === "pas-au-dernier" && !dernier);
     const seuilTb = dernier ? R.jeuxDernierSet : G;
     let a = 0, b = 0;
+    const jeux = []; deroule.push(jeux);
     const fini = () => {
       if (J.reglesParDefaut(R)) return a === 7 || b === 7 || (Math.max(a, b) === 6 && Math.abs(a - b) >= 2) || (a === 6 && b === 6);
       if (tbIci && a === seuilTb && b === seuilTb) return true;
@@ -667,7 +701,8 @@ J.match = function (date, ville, tour, A, pa, ma, B, pb, mb, ab = null, stb = fa
         const w = ab === A ? B : A; res.abandon = ab;
         finir(w, ab, sc(w, w === A ? `${a}-${b}` : `${b}-${a}`) + " ab."); res.texte += fin; return res;
       }
-      if (r.random() < (srv === 0 ? ha : 1 - hb)) a++; else b++;
+      const serveur = srv === 0 ? A : B;
+      if (r.random() < (srv === 0 ? ha : 1 - hb)) { a++; jeux.push([serveur, A]); } else { b++; jeux.push([serveur, B]); }
       srv = 1 - srv;
     }
     let t = null;
@@ -891,7 +926,7 @@ J.brief = function (C) {
   const ar = (C.arelire || []).filter(a => J.dansPeriode(C.date, a.data.du || "0000", a.data.au || "9999") && (!a.data.rappel || a.data.rappel <= C.date));
   const relire = ar.filter(a => (a.data.sorte || "relire") === "relire"), suspens = ar.filter(a => a.data.sorte === "suspens");
   // le match de la compagne qu'aucun outil n'a joué : le serveur l'a joué hier soir pour que le tableau avance ; c'est le résultat officiel
-  for (const s of C.wtaSecours || []) { L.push(""); L.push(`LE MATCH DE ${String((C.noms && C.noms.partenaireCourt) || "ta compagne").toUpperCase()} DU ${J.dateLongue(s.date).toUpperCase()} (${s.tournoi}, ${s.tour}) n'a pas été joué avec son outil : le serveur l'a joué. ${s.vainqueur} bat ${s.vainqueur === s.a ? s.b : s.a} ${s.score}. C'est le résultat officiel (base, téléphone) ; si le chat a raconté autre chose, signale-le en hors-jeu.`); }
+  for (const s of C.wtaSecours || []) { L.push(""); L.push(`LE MATCH ${J.de(String((C.noms && C.noms.partenaireCourt) || "ta compagne")).toUpperCase()} DU ${J.dateLongue(s.date).toUpperCase()} (${s.tournoi}, ${s.tour}) n'a pas été joué avec son outil : le serveur l'a joué. ${s.vainqueur} bat ${s.vainqueur === s.a ? s.b : s.a} ${s.score}. C'est le résultat officiel (base, téléphone) ; si le chat a raconté autre chose, signale-le en hors-jeu.`); }
   if ((C.nouvellesTop75 || []).length) { L.push(""); L.push(`DANS LE TOP 75 WTA, SANS FICHE DE PERSONNALITÉ (classement du jour) : ${C.nouvellesTop75.map(l => `${l.nom} (${l.rang}e)`).join(", ")} : seulement leur image publique et leur jeu, rien d'inventé sur leur vie (Claude écrit leur fiche).`); }
   if (relire.length) { L.push(""); L.push("À RELIRE CE MATIN :"); for (const a of relire) L.push("- " + a.texte); }
   if (J.reglesDuJour) { const rs = J.reglesDuJour(C, ctx); if (rs.length) { L.push(""); L.push(`LES SOURCES QUI SERVENT AUJOURD'HUI (le texte exact : outil regles) : ${rs.join(" ; ")}.`); } }
@@ -1031,12 +1066,14 @@ J.joueursDuTour = function (tab, tour) {
   return m;
 };
 // en Grand Chelem, la moitié haute joue le premier jour du tour, la moitié basse le lendemain
+// tab.jours : le jour fixé d'un match précis (« QF-1 » → « 2027-06-02 »), quand le vrai programme ne suit pas la moitié haute puis la basse
 J.matchsDuJour = function (tab, prog, date) {
-  const out = [];
+  const out = [], fixe = tab.jours || {};
   for (const { tour, partie, nbJours } of J.toursDuJour(prog, date)) {
     const ms = J.joueursDuTour(tab, tour), n = ms.length;
-    if (nbJours === 1 || n <= 1) out.push(...ms);
-    else { const par = Math.ceil(n / nbJours); out.push(...ms.slice(partie * par, (partie + 1) * par)); }
+    let du = nbJours === 1 || n <= 1 ? ms : ms.slice(partie * Math.ceil(n / nbJours), (partie + 1) * Math.ceil(n / nbJours));
+    du = du.filter(m => !fixe[`${tour}-${m.i}`]).concat(ms.filter(m => fixe[`${tour}-${m.i}`] === date));
+    out.push(...du);
   }
   return out;
 };
@@ -1192,21 +1229,24 @@ J.simulerJour = function (tab, prog, date, ville, ctx) {
   }
   return out;
 };
+// le vrai nom du tour pour la clé du tirage (un tableau repris en cours de tournoi a des tours décalés : son « R1 » est le R3)
+J.tourReel = (tab, tour) => { const m = /^R(\d)$/.exec(tour); return m && tab && tab.decalage ? "R" + (+m[1] + tab.decalage) : tour; };
 // un match simulé (le moteur de SIMULATION DES MATCHS), écrit dans le tableau
 J.unMatchWTA = function (tab, m, date, ville, ctx) {
   {
     const ja = ctx.joueuses[m.a] || {}, jb = ctx.joueuses[m.b] || {};
-    const ba = J.blessure(date, ville, m.tour, m.a, ja.age || 25, ja.charge || 0, ja.rechute || 0);
-    const bb = J.blessure(date, ville, m.tour, m.b, jb.age || 25, jb.charge || 0, jb.rechute || 0);
+    const ba = J.blessure(date, ville, J.tourReel(tab, m.tour), m.a, ja.age || 25, ja.charge || 0, ja.rechute || 0);
+    const bb = J.blessure(date, ville, J.tourReel(tab, m.tour), m.b, jb.age || 25, jb.charge || 0, jb.rechute || 0);
     let res;
     if (ba && ba[0] === "forfait") res = { vainqueur: m.b, perdant: m.a, score: "w.o.", texte: `${m.b} bat ${m.a} par forfait`, forfait: m.a, blessure: ba };
     else if (bb && bb[0] === "forfait") res = { vainqueur: m.a, perdant: m.b, score: "w.o.", texte: `${m.a} bat ${m.b} par forfait`, forfait: m.b, blessure: bb };
     else {
-      const ma = J.modificateurs(m.a, ctx), mb = J.modificateurs(m.b, ctx);
+      // modsExtra : les modificateurs décidés par le narrateur avant le match (forme, fatigue…), qui s'ajoutent à ceux de la base
+      const ex = ctx.modsExtra || {}, ma = Object.assign(J.modificateurs(m.a, ctx), ex[m.a] || {}), mb = Object.assign(J.modificateurs(m.b, ctx), ex[m.b] || {});
       if (ba && ba[0] === "gêne") ma.blessure = ba[1];
       if (bb && bb[0] === "gêne") mb.blessure = bb[1];
       const ab = ba && ba[0] === "abandon" ? m.a : bb && bb[0] === "abandon" ? m.b : null;
-      res = J.match(date, ville, m.tour, m.a, ja.points || ["rang", ja.rang || 150], ma, m.b, jb.points || ["rang", jb.rang || 150], mb, ab, false, ctx.regles || null);
+      res = J.match(date, ville, J.tourReel(tab, m.tour), m.a, ja.points || ["rang", ja.rang || 150], ma, m.b, jb.points || ["rang", jb.rang || 150], mb, ab, false, ctx.regles || null);
       res.blessure = ab === m.a ? ba : ab === m.b ? bb : null;
       res.duree = J.dureeMatch(res);
     }
@@ -1789,6 +1829,135 @@ J.resultatsATP = async function (code, args, rpc) {
   return { texte: L.join("\n"), tournoi: t.id };
 };
 }
+// --- 10-compagne.js ---
+{
+// TE4 2.0 — étape 7 : le match de la compagne, joué par le serveur juste avant qu'il commence (le code de SIMULATION DES MATCHS).
+// Blessure d'abord, puis le match ; le score est le vrai du premier au dernier point, le même à chaque appel.
+// Le résultat entre dans son tableau (le tournoi continue) et le récit le raconte avec le déroulé jeu par jeu.
+const J = globalThis.__TE4J;
+
+// le déroulé jeu par jeu, lisible par le narrateur (qui sert, qui prend le jeu, les breaks)
+J.derouleTexte = function (res, court) {
+  const L = [], nom = n => court[n] || n;
+  (res.deroule || []).forEach((jeux, s) => {
+    const set = res.sets[s];
+    let a = 0, b = 0;
+    const lignes = jeux.map(([serveur, gagnant], k) => {
+      if (gagnant === res.A) a++; else b++;
+      const brk = serveur !== gagnant ? " — BREAK" : "";
+      return `  Jeu ${k + 1} (service ${nom(serveur)}) : ${nom(gagnant)}${brk} → ${a}-${b}`;
+    });
+    if (set && set[2] !== null && set[2] !== undefined) {
+      const gagnantTb = set[0] > set[1] ? res.A : res.B, l = set[2];
+      lignes.push(`  Jeu décisif : ${nom(gagnantTb)} ${Math.max(7, l + 2)}-${l}`);
+    }
+    L.push(`Set ${s + 1} (${nom(res.A)} ${set ? set[0] : a}-${set ? set[1] : b} ${nom(res.B)}) :`, ...lignes);
+  });
+  if (res.stb) L.push(`Super jeu décisif : ${res.stb[0]}-${res.stb[1]} pour ${nom(res.vainqueur)}`);
+  if (res.abandon) L.push(`Abandon de ${nom(res.abandon)}.`);
+  return L.join("\n");
+};
+
+J.de = n => (/^[aeiouyhàâäéèêëîïôöûüAEIOUYHÀÂÄÉÈÊËÎÏÔÖÛÜ]/.test(String(n || "")) ? "d'" : "de ") + n;
+J.matchCompagne = async function (code, args, rpc) {
+  const X0 = await rpc("gpt_atp_contexte", { code, annee: null });
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(args.date || "")) ? args.date : X0.jour;
+  const X = await rpc("gpt_jour_contexte", { code, jour: date });
+  const F = X.fiches || [], par = t => F.filter(f => f.type === t), une = t => (par(t)[0] || {}).data || null;
+  const noms = une("noms") || {}, reglages = une("reglages-jour") || {}, P = noms.partenaire;
+  if (!P) throw new Error("la base ne dit pas qui est la compagne (fiche « noms »)");
+  // déjà joué aujourd'hui : le même résultat, mot pour mot
+  for (const f of par("resultats-jour").filter(f => f.data && f.data.date === date)) {
+    const x = (f.data.matchs || []).find(x => (x.a === P || x.b === P) && x.vainqueur && !x.secours);
+    if (x && !args.suivant) {
+      const court = {}; for (const n of [x.a, x.b]) court[n] = n.split(" ").slice(-1)[0];
+      return { texte: `Déjà joué aujourd'hui : ${String(x.texte || "").replace(/\s+\[P\(.*$/, "")} (réf ${x.ref || "—"}).\n\n${J.derouleTexte(x, court)}`, deja: true, ref: x.ref, score: x.score, vainqueur: x.vainqueur };
+    }
+  }
+  // son match : le premier match pas encore joué où elle est, dans les tableaux en cours
+  let trouve = null;
+  for (const f of par("tableau")) {
+    const tab = f.data; if (!tab || !tab.slots) continue;
+    for (const tour of J.toursDe(tab.taille)) {
+      const m = J.joueursDuTour(tab, tour).find(x => x.a && x.b && (x.a === P || x.b === P) && !x.res);
+      if (m) { trouve = { f, tab, tour, m }; break; }
+      if (J.joueursDuTour(tab, tour).some(x => (x.a === P || x.b === P) && x.res && x.res.vainqueur !== P)) break;
+    }
+    if (trouve) break;
+  }
+  if (!trouve) {
+    return { texte: `Pas de match ${J.de(noms.partenaireCourt || "ta compagne")} à jouer dans les tableaux du ${date}. Si son tournoi commence aujourd'hui, appelle d'abord nouvelleJournee (il tire le tableau).` };
+  }
+  const { f, tab, tour, m } = trouve;
+  const c = (X.calendrier || []).find(x => x.id === f.id.replace(/^tableau-/, "")) || { id: f.id.replace(/^tableau-/, ""), titre: tab.titre, lieu: null, details: {} };
+  const adv = m.a === P ? m.b : m.a;
+  if (args.adversaire && J.slug(args.adversaire) !== J.slug(adv)) return { texte: `Attention : dans le tableau, son prochain match est contre ${adv} (${tour}), pas contre ${args.adversaire}. Rien n'a été joué.` };
+  // le jour prévu par le programme du tournoi
+  const prog = J.progWTA(c, tab), tp = Object.keys(prog), tt = J.toursDe(tab.taille);
+  const jours = prog[tp[tp.length - tt.length + tt.indexOf(tour)]] || prog[tour] || [];
+  if (jours.length && date < jours[0] && !args.forcer) return { texte: `Son ${tour} contre ${adv} est prévu à partir du ${jours[0]}, pas le ${date}. (forcer: true pour le jouer quand même.)` };
+  // le contexte du moteur : le classement, les surfaces, et les modificateurs décidés par le narrateur avant le premier point
+  const S = { C: { une, noms, reglages }, classement: (X.classementWTA || []).map(j => ({ nom: j.nom, rang: j.rang, points: j.points, age: j.age, pays: j.pays })) };
+  const ctx = J.ctxWTA(S, c, tab, J.joueusesWTA(S));
+  const mods = {}; for (const [k, v] of Object.entries(args.modificateurs || {})) if (typeof v === "number" && isFinite(v)) mods[k] = Math.max(-30, Math.min(30, Math.round(v)));
+  ctx.modsExtra = { [P]: mods };
+  if (args.modificateurs_adversaire) { const ma = {}; for (const [k, v] of Object.entries(args.modificateurs_adversaire)) if (typeof v === "number" && isFinite(v)) ma[k] = Math.max(-30, Math.min(30, Math.round(v))); ctx.modsExtra[adv] = ma; }
+  const x = J.unMatchWTA(tab, m, date, J.villeTournoi(c), ctx);
+  // l'heure : celle de l'ordre de jeu du jour
+  const odj = par("odj").find(o => o.data && o.data.date === date && o.data.tournoi === c.id);
+  J.heuresDuJour([x], odj && odj.data && odj.data.grille, "11:00");
+  if (x.fin && tab.resultats[x.cle]) tab.resultats[x.cle].fin = x.fin;
+  x.compagne = true;
+  // le tableau, et les résultats du jour (le téléphone les montre à leur heure ; ils entrent dans la base demain matin)
+  const rj = par("resultats-jour").find(r => r.data && r.data.date === date && r.data.tournoi === c.id);
+  const matchs = ((rj && rj.data.matchs) || []).filter(y => y.cle !== x.cle).concat([x]);
+  const fiches = [Object.assign({}, f, { data: tab }), { id: `resultats-${c.id}-${date}`, type: "resultats-jour", titre: `Résultats ${c.titre} ${date}`, data: { date, tournoi: c.id, circuit: "WTA", matchs } }];
+  const blesses = (x.blesses || []).map(b => `${b.nom} : ${b.type}${b.semaines ? `, ${b.semaines} semaine(s) d'arrêt` : ""}`);
+  await rpc("gpt_jour_ecrire", { code, jour: date, fiches, matchs: [], actu: [] });
+  const court = {}; for (const n of [P, adv]) court[n] = n.split(" ").slice(-1)[0];
+  const L = [
+    `${c.titre}, ${J.tourReel(tab, tour)} : ${x.texte.replace(/\s+\[P\(.*$/, "")} (réf ${x.ref}${x.duree ? `, environ ${Math.floor(x.duree / 60)} h ${String(x.duree % 60).padStart(2, "0")}` : ""}${x.court ? `, ${x.court}` : ""}${x.debut ? `, de ${x.debut} à ${x.fin}` : ""}).`,
+    "C'est le vrai score, du premier au dernier point ; le même à chaque appel. Raconte-le avec le déroulé ci-dessous (qui sert, qui prend chaque jeu) : les points s'inventent, jamais les jeux.",
+    Object.keys(mods).length ? `Ses modificateurs : ${Object.entries(mods).map(([k, v]) => `${k} ${v > 0 ? "+" : ""}${v}`).join(", ")}.` : "",
+    blesses.length ? `Blessure : ${blesses.join(" ; ")}.` : "",
+    "",
+    J.derouleTexte(x, court)
+  ].filter(l => l !== "");
+  return { texte: L.join("\n"), ref: x.ref, score: x.score, vainqueur: x.vainqueur };
+};
+
+// un autre match simulé (exhibition, Laver Cup sans le joueur, un match qu'on veut voir) : le même moteur, la même clé (date, ville, tour)
+J.simulerMatch = async function (code, args, rpc) {
+  const a = String(args.a || "").trim(), b = String(args.b || "").trim(), ville = String(args.ville || "").trim();
+  if (!a || !b || !ville) throw new Error("a, b et ville sont obligatoires (la ville comme dans le CALENDRIER)");
+  const X0 = await rpc("gpt_atp_contexte", { code, annee: null });
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(args.date || "")) ? args.date : X0.jour;
+  const tour = J.TOURS.includes(String(args.tour || "")) ? args.tour : "RR";
+  const X = await rpc("gpt_jour_contexte", { code, jour: date });
+  const cl = (X.classementATP || []).concat(X.classementWTA || []), parSlug = {};
+  for (const j of cl) parSlug[J.slug(j.nom)] = j;
+  const info = n => parSlug[J.slug(n)] || null;
+  const force = (n, rang) => { const j = info(n); return j && j.points ? j.points : ["rang", +rang || (j && j.rang) || 150]; };
+  const mods = o => { const m = {}; for (const [k, v] of Object.entries(o || {})) if (typeof v === "number" && isFinite(v)) m[k] = Math.max(-30, Math.min(30, Math.round(v))); return m; };
+  const regles = Object.assign({}, J.REGLES_JEU, args.sets_gagnants === 3 ? { setsGagnants: 3 } : {});
+  const ia = info(a), ib = info(b), A = ia ? ia.nom : a, B = ib ? ib.nom : b;
+  const ba = J.blessure(date, ville, tour, A, (ia && ia.age) || 25), bb = J.blessure(date, ville, tour, B, (ib && ib.age) || 25);
+  const ma = mods(args.modificateurs_a), mb = mods(args.modificateurs_b);
+  if (ba && ba[0] === "gêne") ma.blessure = ba[1];
+  if (bb && bb[0] === "gêne") mb.blessure = bb[1];
+  const ab = ba && ba[0] === "abandon" ? A : bb && bb[0] === "abandon" ? B : null;
+  if (ba && ba[0] === "forfait") return { texte: `${A} déclare forfait (${ba[2] ? ba[2] + " semaine(s) d'arrêt" : "rien de grave"}) : ${B} passe sans jouer.` };
+  if (bb && bb[0] === "forfait") return { texte: `${B} déclare forfait (${bb[2] ? bb[2] + " semaine(s) d'arrêt" : "rien de grave"}) : ${A} passe sans jouer.` };
+  const res = J.match(date, ville, tour, A, force(A, args.rang_a), ma, B, force(B, args.rang_b), mb, ab, !!args.super_tie_break, J.reglesParDefaut(regles) ? null : regles);
+  res.duree = J.dureeMatch(res);
+  const court = {}; for (const n of [A, B]) court[n] = n.split(" ").slice(-1)[0];
+  const L = [`${res.texte.replace(/\s+\[P\(.*$/, "")} (réf ${res.ref}, environ ${Math.floor(res.duree / 60)} h ${String(res.duree % 60).padStart(2, "0")}).`,
+    "Le vrai score, le même à chaque appel (même date, même ville, même tour). Les points s'inventent, jamais les jeux.",
+    [ia ? "" : `${A} n'est pas au classement : force au rang ${args.rang_a || 150}.`, ib ? "" : `${B} n'est pas au classement : force au rang ${args.rang_b || 150}.`].filter(Boolean).join(" "),
+    "", J.derouleTexte(res, court)].filter(l => l !== "");
+  return { texte: L.join("\n"), ref: res.ref, score: res.score, vainqueur: res.vainqueur };
+};
+}
 // ==== FIN DU BRIEF ====
 
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "POST, GET, OPTIONS, DELETE", "Access-Control-Allow-Headers": "*", "Access-Control-Expose-Headers": "Mcp-Session-Id" };
@@ -1814,6 +1983,8 @@ async function callTool(code, name, args) {
   if (name === "regles") return await globalThis.__TE4J.regles(code, args, rpc);
   if (name === "archives") return await globalThis.__TE4J.archives(code, args, rpc);
   if (name === "resultatsATP") return await globalThis.__TE4J.resultatsATP(code, args, rpc);
+  if (name === "matchCompagne") return await globalThis.__TE4J.matchCompagne(code, args, rpc);
+  if (name === "simulerMatch") return await globalThis.__TE4J.simulerMatch(code, args, rpc);
   throw new Error("outil inconnu : " + name);
 }
 
