@@ -99,7 +99,7 @@ J.tableauDepuisBase = function (taille, matchs) {
   for (const m of matchs) {
     const t = J.TOUR_BASE[m.tour] || m.tour, k = tours.indexOf(t); if (k < 0 || m.ordre == null) continue;
     const i = m.ordre - off[k]; if (i < 0) continue;
-    res[`${t}-${i}`] = { vainqueur: m.vainqueur, score: m.score, id: m.id };
+    res[`${t}-${i}`] = { vainqueur: m.vainqueur, score: m.score, id: m.id, date: m.date || null };
     if (k === 0) { slots[2 * i] = m.joueur_a; slots[2 * i + 1] = m.joueur_b; }
   }
   return { taille, slots, resultats: res };

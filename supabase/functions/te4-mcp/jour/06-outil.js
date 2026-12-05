@@ -62,11 +62,13 @@ J.nouvelleJournee = async function (code, args, rpc) {
     actifs.push({ c, base, tab, prog: J.programmeDe(Object.assign({ id: c.id, taille: tab.entrants || tab.taille }, c), c.circuit) });
   }
   // un ordre de jeu par site et par jour (les deux circuits ensemble)
-  const faireOdj = jour => {
+  // masque : l'ordre de jeu sort à 14h ; les matchs du jour qui finissent après restent « vainqueur de … »
+  const faireOdj = (jour, masque) => {
     const fs = [];
     for (const { c, tab, prog } of actifs) {
       if (c.date_debut > jour || (c.date_fin || c.date_debut) < jour) continue;
-      const ms = J.matchsDuJour(tab, prog, jour).filter(m => !m.res);
+      const vu = !masque ? tab : Object.assign({}, tab, { resultats: Object.fromEntries(Object.entries(tab.resultats || {}).filter(([, v]) => !(v && v.date === masque && (!v.fin || v.fin > "14:00")))) });
+      const ms = J.matchsDuJour(vu, prog, jour).filter(m => !m.res);
       if (!ms.length) continue;
       // la vedette compte aussi quand elle n'est encore qu'une possibilité (« vainqueur de … »)
       const estVedette = m => [m.a, m.b, m.aLabel, m.bLabel].some(x => x && [...vedettes].some(v => String(x).includes(v)));
@@ -91,13 +93,14 @@ J.nouvelleJournee = async function (code, args, rpc) {
     for (const x of res) for (const bl of (x.blesses || [])) blessures.push(bl);
     const odjAuj = odjAujourdhui.find(f => f.data.tournoi === c.id);
     J.heuresDuJour(res, odjAuj && odjAuj.data.grille, "11:00");
+    for (const x of res) if (x.fin && tab.resultats[x.cle]) tab.resultats[x.cle].fin = x.fin;
     fichesOut.push({ id: `resultats-${c.id}-${date}`, type: "resultats-jour", titre: `Résultats ${c.titre} ${date}`, data: { date, tournoi: c.id, circuit: "WTA", matchs: res } });
     // les résultats d'hier passent dans les matchs de la base (le téléphone les montre partout)
     const hier = par("resultats-jour").find(f => f.data && f.data.date === J.addDays(date, -1) && f.data.tournoi === c.id);
     for (const x of (hier && hier.data.matchs) || []) if (x.vainqueur) matchsOut.push({ id: `${c.id}-${x.cle}`, tournoi_id: c.id, circuit: "WTA", tour: x.tour, ordre: null, date: J.addDays(date, -1), joueur_a: x.a, joueur_b: x.b, vainqueur: x.vainqueur, score: x.score, ref: x.ref || null, stats: { duree: x.duree || null, simulation: true } });
   }
   // l'ordre de jeu de demain (il tient compte des résultats d'aujourd'hui)
-  { const o = faireOdj(J.addDays(date, 1)); fichesOut.push(...o.fiches); odjDemainTexte = o.texte; }
+  { const o = faireOdj(J.addDays(date, 1), date); fichesOut.push(...o.fiches); odjDemainTexte = o.texte; }
   // le programme d'aujourd'hui : l'ordre de jeu publié hier
   for (const f of odjAujourdhui.filter(f => f.data.site)) {
     for (const g of f.data.site) for (const m of g.matchs.concat(g.nuit ? [g.nuit] : [])) {
@@ -105,6 +108,8 @@ J.nouvelleJournee = async function (code, args, rpc) {
     }
   }
 
+  // le matin, seuls les matchs d'avant aujourd'hui sont connus
+  const matchsPasses = matchs.filter(m => !m.date || m.date < date);
   const C = {
     date, ville, avecPartenaire: args.avec_compagne, voyage: !!args.voyage, noms,
     pistes: par("ue").map(f => Object.assign({ id: f.id }, f.data)),
@@ -112,14 +117,14 @@ J.nouvelleJournee = async function (code, args, rpc) {
     circuitBanque: par("circuit").map(f => Object.assign({ id: f.id }, f.data)),
     circuitHistorique: journees.flatMap(j => (j.circuit || []).map(e => Object.assign({ date: j.date }, e))),
     meteoCanon: une("meteo-canon") || {}, calendrier: X.calendrier || [], programme,
-    tournois: [], tournoisEnCours, matchs, derniersTours: ["QF", "SF", "F", "R4", "R3"],
+    tournois: [], tournoisEnCours, matchs: matchsPasses, derniersTours: ["QF", "SF", "F", "R4", "R3"],
     entourage: une("entourage") || {}, cercles: une("cercles") || {},
     croisesHistorique: journees.map(j => ({ date: j.date, noms: j.croises || [] })),
     journalistes: par("journaliste"), presseHistorique: journees.map(j => ({ date: j.date, noms: j.presse || [] })),
     arelire: par("arelire"), actuDuJour: X.actu || [], classementWTA: X.classementWTA || [], classementATP: X.classementATP || [],
     exclusCircuit: [noms.joueur, noms.partenaire].concat((une("cercles") || { joueurs: [] }).joueurs.filter(j => j.cercle === "proche").map(j => j.nom)).filter(Boolean),
     exclusSite: [noms.joueur].filter(Boolean),
-    matchsRecents: matchs.filter(m => !journees.some(j => (j.remarquables || []).includes(m.id))).sort((a, b) => (b.ordre || 0) - (a.ordre || 0)).slice(0, 24),
+    matchsRecents: matchsPasses.filter(m => !journees.some(j => (j.remarquables || []).includes(m.id))).sort((a, b) => (b.ordre || 0) - (a.ordre || 0)).slice(0, 24),
     aFaireTE4: par("a-faire-te4").map(f => f.data), programmeTexte, odjDemainTexte, joueurIci
   };
   const b = J.brief(C);
