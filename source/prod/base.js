@@ -87,7 +87,7 @@ function DImport() {
         const meta = BTAB[t.table];
         if (t.mode === "remplace") {
           let dq = sbq().from(t.table).delete();
-          if (t.filtre && Object.keys(t.filtre).length) for (const k in t.filtre) dq = dq.eq(k, t.filtre[k]);
+          if (t.filtre && Object.keys(t.filtre).length) for (const k in t.filtre) dq = Array.isArray(t.filtre[k]) ? dq.in(k, t.filtre[k]) : dq.eq(k, t.filtre[k]);
           else dq = dq.not(meta.del || "id", "is", null);
           const { error } = await dq; if (error) throw error;
         }
@@ -117,7 +117,7 @@ function DImport() {
     h("div", { style: "padding:14px 20px 4px" }, h("div", { style: "font-size:20px;font-weight:600" }, p.doc.nom || p.fichier), h("div", { class: "tiny mute" }, p.fichier + (p.doc.cree ? " · préparé le " + p.doc.cree : ""))),
     h("div", { class: "sec" }, "Ce qui va changer"),
     h("div", { class: "list np" }, p.doc.tables.map(t => h("div", { class: "li", style: "display:block" },
-      h("div", { class: "row", style: "justify-content:space-between" }, h("b", null, BTAB[t.table].l), h("span", { class: "mute small" }, nfr(t.lignes.length) + " lignes")),
+      h("div", { class: "row", style: "justify-content:space-between" }, h("b", null, t.libelle || BTAB[t.table].l), h("span", { class: "mute small" }, nfr(t.lignes.length) + " lignes")),
       h("div", { class: "tiny mute", style: "margin-top:3px;line-height:1.4" },
         t.mode === "remplace" ? (t.filtre ? "Remplace la partie concernée du tiroir" : "Remplace tout le tiroir") + (cur && !cur.erreur ? " (aujourd'hui : " + nfr(cur[t.table]) + ")" : "") : "Ajoute ou met à jour, sans rien effacer"),
       h("div", { class: "tiny mute ell", style: "margin-top:3px" }, "Exemples : " + ex(t))))),
