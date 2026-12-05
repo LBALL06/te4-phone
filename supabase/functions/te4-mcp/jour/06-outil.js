@@ -59,7 +59,7 @@ J.nouvelleJournee = async function (code, args, rpc) {
     // la simulation WTA du jour (seulement après le lancement : réglage « wta »)
     if (reglages.wta && c.circuit === "WTA" && tab.cree) {
       const joueuses = {}; for (const j of (X.classementWTA || [])) joueuses[j.nom] = { points: j.points, rang: j.rang, age: j.age, pays: j.pays };
-      const res = J.simulerJour(tab, prog, date, J.villeTournoi(c), { joueuses, surface: /gazon/i.test((c.details || {}).surface || "") ? "gazon" : /terre/i.test((c.details || {}).surface || "") ? "terre" : "dur", partenaire: noms.partenaire, pays: paysTournoi, regles: reglages.regles || null });
+      const res = J.simulerJour(tab, prog, date, J.villeTournoi(c), { joueuses, surfaces: une("wta-surfaces") || {}, surface: /gazon/i.test((c.details || {}).surface || "") ? "gazon" : /terre/i.test((c.details || {}).surface || "") ? "terre" : "dur", partenaire: noms.partenaire, pays: paysTournoi, regles: reglages.regles || null });
       for (const x of res) for (const bl of (x.blesses || [])) blessures.push(bl);
       const odjAuj = par("odj").find(f => f.data && f.data.date === date && f.data.tournoi === c.id);
       J.heuresDuJour(res, odjAuj && odjAuj.data.grille, "11:00");

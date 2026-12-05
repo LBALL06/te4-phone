@@ -1098,10 +1098,11 @@ J.positionsTetes = function (taille, n, r) {
 };
 
 // ---------- 7. La simulation WTA du jour (jamais le match de la compagne) ----------
-J.SURFACE = { "Iga Swiatek": { terre: 40, gazon: -20 }, "Iga Świątek": { terre: 40, gazon: -20 }, "Elena Rybakina": { gazon: 30, terre: -10 } };
+// les préférences de surface (de -40 à +40) viennent de la base (fiche « wta-surfaces »), pas de ce fichier
+J.SURFACE = {};
 J.modificateurs = function (nom, ctx) {
   const m = {}, j = ctx.joueuses[nom] || {};
-  const s = (J.SURFACE[nom] || {})[ctx.surface]; if (s) m.surface = s;
+  const s = ((ctx.surfaces || J.SURFACE)[nom] || {})[ctx.surface]; if (s) m.surface = s;
   if (j.forme) m.forme = j.forme;
   if (j.fatigue) m.fatigue = j.fatigue;
   if (j.pays && ctx.pays && j.pays === ctx.pays) m.domicile = 10;
@@ -1220,7 +1221,7 @@ J.nouvelleJournee = async function (code, args, rpc) {
     // la simulation WTA du jour (seulement après le lancement : réglage « wta »)
     if (reglages.wta && c.circuit === "WTA" && tab.cree) {
       const joueuses = {}; for (const j of (X.classementWTA || [])) joueuses[j.nom] = { points: j.points, rang: j.rang, age: j.age, pays: j.pays };
-      const res = J.simulerJour(tab, prog, date, J.villeTournoi(c), { joueuses, surface: /gazon/i.test((c.details || {}).surface || "") ? "gazon" : /terre/i.test((c.details || {}).surface || "") ? "terre" : "dur", partenaire: noms.partenaire, pays: paysTournoi, regles: reglages.regles || null });
+      const res = J.simulerJour(tab, prog, date, J.villeTournoi(c), { joueuses, surfaces: une("wta-surfaces") || {}, surface: /gazon/i.test((c.details || {}).surface || "") ? "gazon" : /terre/i.test((c.details || {}).surface || "") ? "terre" : "dur", partenaire: noms.partenaire, pays: paysTournoi, regles: reglages.regles || null });
       for (const x of res) for (const bl of (x.blesses || [])) blessures.push(bl);
       const odjAuj = par("odj").find(f => f.data && f.data.date === date && f.data.tournoi === c.id);
       J.heuresDuJour(res, odjAuj && odjAuj.data.grille, "11:00");
