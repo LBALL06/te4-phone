@@ -1,0 +1,245 @@
+// TE4 2.0 — étape 3 : le brief du matin (outil nouvelleJournee).
+// Tout ce qui est privé (noms, banque, entourage) vient de la base, jamais de ce fichier.
+const J = globalThis.__TE4J;
+
+J.JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+J.MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+J.dateLongue = d => { const x = new Date(d + "T12:00:00Z"); return `${J.JOURS[x.getUTCDay()]} ${x.getUTCDate() === 1 ? "1er" : x.getUTCDate()} ${J.MOIS[x.getUTCMonth()]} ${x.getUTCFullYear()}`; };
+J.joursEntre = (a, b) => Math.round((new Date(b + "T12:00:00Z") - new Date(a + "T12:00:00Z")) / 86400000);
+J.dansPeriode = (d, du, au) => d >= du && d <= (au || du);
+J.norm = s => (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+// ---------- où on est, et ce que la journée permet ----------
+J.contexteDuJour = function (C) {
+  const d = C.date, ville = C.ville || "";
+  const seg = ((C.programme && C.programme.segments) || []).find(s => J.dansPeriode(d, s.du, s.au)) || null;
+  const perso = (C.calendrier || []).find(r => r.type === "perso" && J.dansPeriode(d, r.date_debut, r.date_fin) && (!r.lieu || J.norm(ville).includes(J.norm(r.lieu)) || !ville));
+  const tournoisVille = (C.tournois || []).filter(t => t.ville && J.norm(ville).includes(J.norm(t.ville)) || (t.ville && J.norm(t.ville).includes(J.norm(ville)) && ville));
+  const sesTournois = new Set([...(C.programme && C.programme.tournois && C.programme.tournois.joueur || []), ...(C.programme && C.programme.tournois && C.programme.tournois.partenaire || [])]);
+  const enTournoi = tournoisVille.some(t => sesTournois.has(t.id)) || (seg && seg.contexte === "tournoi");
+  let contexte = C.contexte || (seg && seg.contexte) || (perso ? "vacances" : enTournoi ? "tournoi" : /antibes|cap d'antibes|juan/i.test(ville) ? "maison" : "tournoi");
+  if (C.voyage) contexte = "voyage";
+  const lieux = { tournoi: ["tournoi", "hotel", "restaurant", "ville"], maison: ["maison", "restaurant", "ville"], vacances: ["vacances", "restaurant", "hotel", "ville"], voyage: ["voyage", "hotel"] }[contexte] || ["ville"];
+  const ensemble = C.avecPartenaire !== undefined && C.avecPartenaire !== null ? !!C.avecPartenaire : seg ? seg.partenaire === "ensemble" : true;
+  return { contexte, lieux, ensemble, segment: seg, perso, tournoisVille };
+};
+
+// ---------- les UE ----------
+J.blocUE = function (C, ctx) {
+  const m = J.mPluie(C.ville, J.mois(C.date));
+  const t = J.tirageUE(C.date, C.ville, m);
+  if (!t.ue) return { taille: null, tirage: t };
+  const choix = J.choisirPiste(C.date, t.ue, C.pistes || [], C.ueHistorique || [],
+    { lieux: ctx.lieux, ensemble: ctx.ensemble, partenaire: true, conditions: C.conditions || [] });
+  if (!choix) return { taille: t.ue, tirage: t, piste: null };
+  // des personnes possibles pour la piste (jamais toujours les mêmes)
+  const qui = [];
+  const ent = (C.entourage && C.entourage.personnes) || [];
+  const r = J.PyRandom(`TE4-UE-QUI|${C.date}`);
+  for (const g of choix.piste.qui) {
+    const groupe = { team: "team", team_partenaire: "team_partenaire", famille: "famille" }[g];
+    if (!groupe) continue;
+    const cand = ent.filter(p => p.groupe === groupe && !p.exclu);
+    if (cand.length) qui.push(`${r.choice(cand).nom} (${groupe === "team" ? "ta team" : groupe === "famille" ? "ta famille" : "la team de ta compagne"}), par exemple`);
+  }
+  return { taille: t.ue, tirage: t, piste: choix.piste, secours: choix.secours, qui };
+};
+
+// ---------- les gens à croiser (cercles, présence, pas toujours les mêmes) ----------
+J.surLeSite = function (C) {
+  // encore en lice : ceux qui ont gagné leur dernier match connu du tournoi en cours (ou pas encore joué)
+  const res = { enLice: [], partis: [] };
+  for (const t of (C.tournoisEnCours || [])) {
+    const ms = (C.matchs || []).filter(m => m.tournoi_id === t.id);
+    const derniers = new Map();
+    for (const m of ms.sort((a, b) => (a.ordre || 0) - (b.ordre || 0))) {
+      derniers.set(J.norm(m.joueur_a), [m.joueur_a, m]); derniers.set(J.norm(m.joueur_b), [m.joueur_b, m]);
+    }
+    const moi = new Set((C.exclusSite || []).map(J.norm));
+    for (const [cle, [nom, m]] of derniers) {
+      if (moi.has(cle)) continue;
+      if (J.norm(m.vainqueur) === cle) res.enLice.push({ nom, circuit: t.circuit || m.circuit, tournoi: t.id });
+      else res.partis.push({ nom, circuit: t.circuit || m.circuit, tournoi: t.id, tour: m.tour, ordre: m.ordre });
+    }
+  }
+  return res;
+};
+J.aCroiser = function (C, site) {
+  const cercles = (C.cercles && C.cercles.joueurs) || [];
+  const presents = new Set(site.enLice.map(x => J.norm(x.nom)));
+  // les battus du dernier tour restent un ou deux jours
+  const partisRecents = new Set(site.partis.filter(x => (C.derniersTours || []).includes(x.tour)).map(x => J.norm(x.nom)));
+  const recents = new Map();
+  for (const h of (C.croisesHistorique || []).filter(h => h.date < C.date && J.joursEntre(h.date, C.date) <= 4)) for (const n of h.noms) recents.set(n, (recents.get(n) || 0) + 1);
+  const poids = j => (j.cercle === "proche" ? 10 : j.cercle === "copain" ? 5 : j.cercle === "connaissance" ? 2 : 1) * (j.francais ? 1.5 : 1) * (j.aimeParler ? 1.6 : 1);
+  const candidats = cercles.filter(j => presents.has(J.norm(j.nom)) || partisRecents.has(J.norm(j.nom)) || j.toujoursLa);
+  const autres = site.enLice.filter(x => !cercles.some(j => J.norm(j.nom) === J.norm(x.nom))).map(x => ({ nom: x.nom, cercle: "autre", circuit: x.circuit }));
+  const pool = candidats.concat(autres);
+  const r = J.PyRandom(`TE4-CROISER|${C.date}`), choisis = [];
+  for (let k = 0; k < 3 && pool.length; k++) {
+    const w = pool.map(j => j.cercle === "proche" ? poids(j) : poids(j) / (1 + 2 * (recents.get(j.nom) || 0)));
+    const tot = w.reduce((a, b) => a + b, 0); let x = r.random() * tot, i = 0;
+    while (i < pool.length - 1 && x >= w[i]) { x -= w[i]; i++; }
+    choisis.push(pool.splice(i, 1)[0]);
+  }
+  return choisis;
+};
+
+// ---------- la salle de presse du jour ----------
+J.salleDePresse = function (C, ctx) {
+  const js = (C.journalistes || []).filter(j => !j.data || j.data.actif !== false);
+  if (ctx.contexte !== "tournoi" || !js.length) return null;
+  const semaine = (C.presseHistorique || []).filter(h => h.date < C.date && J.joursEntre(h.date, C.date) < 7);
+  const compte = new Map(); for (const h of semaine) for (const n of h.noms) compte.set(n, (compte.get(n) || 0) + 1);
+  const pays = (C.tournoisEnCours && C.tournoisEnCours[0] && C.tournoisEnCours[0].pays) || "";
+  const enFrance = /France|Monaco/i.test(pays) || /Paris|Monte-Carlo|Monaco|Lyon|Metz/i.test(C.ville);
+  const r = J.PyRandom(`TE4-PRESSE|${C.date}`);
+  const pool = js.filter(j => (compte.get(j.titre) || 0) < 2).map(j => ({ j, w: (j.data && j.data.langue === "fr" ? (enFrance ? 3 : 1.3) : (enFrance ? 1 : 2)) / (1 + (compte.get(j.titre) || 0)) }));
+  const out = [];
+  for (let k = 0; k < 4 && pool.length; k++) {
+    const tot = pool.reduce((a, b) => a + b.w, 0); let x = r.random() * tot, i = 0;
+    while (i < pool.length - 1 && x >= pool[i].w) { x -= pool[i].w; i++; }
+    out.push(pool.splice(i, 1)[0].j);
+  }
+  return { journalistes: out, dejaDeuxFois: [...compte].filter(([, n]) => n >= 2).map(([n]) => n) };
+};
+
+// ---------- la vie du circuit (hors UE) ----------
+J.SUJETS_DEBAT = ["le calendrier trop chargé", "le partage des revenus des Grands Chelems", "l'arbitrage électronique", "la chaleur et les horaires", "les balles qui changent d'un tournoi à l'autre", "les exhibitions de l'Arabie saoudite", "les sessions de nuit", "le temps entre les points", "les tournois obligatoires", "les courts qui se ressemblent tous"];
+J.SUJETS_EXHIB = ["une exhibition à Riyad, organisée par l'Arabie saoudite", "une exhibition de fin d'année en Asie", "une exhibition caritative à New York", "un tournoi par équipes de décembre", "une exhibition sur gazon avant Wimbledon", "une exhibition en Amérique du Sud"];
+J.VIE_PUBLIQUE = ["annonce ses fiançailles", "s'est mariée", "s'est marié", "annonce qu'il va être papa", "annonce une grossesse"];
+J.vieDuCircuit = function (C) {
+  const banque = (C.circuitBanque || []).filter(c => c.rythme);
+  const out = [];
+  const exclus = new Set([...(C.exclusCircuit || [])]);
+  const wta = (C.classementWTA || []).filter(j => !exclus.has(j.nom)), atp = (C.classementATP || []).filter(j => !exclus.has(j.nom));
+  const mois = J.mois(C.date), dec = mois === 12;
+  const deja = new Set((C.circuitHistorique || []).filter(h => J.joursEntre(h.date, C.date) < 60).map(h => h.sujet));
+  for (const c of banque) {
+    let p = c.rythme / 330;
+    if (c.theme === "exhibition") p = dec ? c.rythme * 0.45 / 31 : c.rythme * 0.55 / 334;
+    if (c.theme === "vie-publique" && (dec || mois === 7)) p *= 1.6;
+    const r = J.PyRandom(`TE4-CIRCUIT|${C.date}|${c.id}`);
+    if (r.random() >= p) continue;
+    const pick = (lst, f) => { const l = lst.filter(f).filter(j => !deja.has(j.nom)); return l.length ? r.choice(l) : null; };
+    let ev = null, top = j => j.rang <= 30, top100 = j => j.rang <= 100;
+    switch (c.theme) {
+      case "forfait": { const j = pick(wta, top); if (j) ev = { sujet: j.nom, circuit: "WTA", titre: `${j.nom} déclare forfait pour son prochain tournoi`, effet: "forfait" }; break; }
+      case "pause": { const j = pick(wta, top100); if (j) ev = { sujet: j.nom, circuit: "WTA", titre: `${j.nom} annonce une pause de plusieurs mois`, effet: "pause", semaines: r.choice([6, 8, 10, 12, 16]) }; break; }
+      case "retour": { const abs = (C.circuitHistorique || []).filter(h => h.effet === "pause" && J.joursEntre(h.date, C.date) >= 7 * (h.semaines || 8)).map(h => h.sujet).filter(n => !deja.has(n)); if (abs.length) { const n = r.choice(abs); ev = { sujet: n, circuit: "WTA", titre: `${n} annonce son retour sur le circuit`, effet: "retour" }; } break; }
+      case "retraite": { const j = pick(wta, x => x.age >= 32 && x.rang <= 150); if (j) ev = { sujet: j.nom, circuit: "WTA", titre: `${j.nom} annonce que ${C.date.slice(0, 4)} sera sa dernière saison`, effet: "retraite" }; break; }
+      case "entraineur": { const j = pick(r.random() < 0.5 ? wta : atp, top); if (j) ev = { sujet: j.nom, titre: `${j.nom} se sépare de son entraîneur` }; break; }
+      case "vie-publique": { const j = pick(r.random() < 0.5 ? wta : atp, j2 => j2.rang <= 60); if (j) { const w = wta.includes(j); const v = w ? r.choice(["annonce ses fiançailles", "s'est mariée", "annonce une grossesse"]) : r.choice(["annonce ses fiançailles", "s'est marié", "annonce qu'il va être papa"]); ev = { sujet: j.nom, titre: `${j.nom} ${v}`, effet: v === "annonce une grossesse" ? "pause" : null, semaines: v === "annonce une grossesse" ? 52 : undefined }; } break; }
+      case "incident": { const enLice = (C.siteEnLice || []).filter(x => !exclus.has(x)); if (enLice.length) { const n = r.choice(enLice); ev = { sujet: n, titre: `Incident pendant le match de ${n}`, note: "avec l'arbitre, le public ou une poignée de main ; jamais ses propres matchs (le jeu)" }; } break; }
+      case "tension": { const a = pick(atp.concat(wta), top), b = a && pick((atp.includes(a) ? atp : wta).filter(x => x.nom !== a.nom), top); if (a && b) ev = { sujet: a.nom, titre: `${a.nom} et ${b.nom} se répondent par médias interposés` }; break; }
+      case "debat": ev = { sujet: "debat-" + C.date, titre: `Le débat du moment : ${r.choice(J.SUJETS_DEBAT)}` }; break;
+      case "exhibition": ev = { sujet: "exhib-" + C.date, titre: `Nouvelle exhibition annoncée : ${r.choice(J.SUJETS_EXHIB)}`, note: "une invitation pour lui ou pour elle serait un autre UE" }; break;
+      case "declaration": { const j = pick(atp.concat(wta), top); if (j) ev = { sujet: j.nom, titre: `La phrase de ${j.nom} qui fait réagir`, note: "dans l'esprit de sa fiche, jamais une accusation grave d'un vrai joueur" }; break; }
+      default: break;
+    }
+    if (ev) { ev.type = c.theme; ev.id = c.id; out.push(ev); deja.add(ev.sujet); }
+  }
+  return out.slice(0, 2);
+};
+
+// ---------- les scores qui racontent quelque chose ----------
+J.scoreRemarquable = function (m) {
+  const s = (m.score || "").trim(); if (!s) return null;
+  const sets = s.split(/\s+/).filter(x => /^\d+[\/-]\d+/.test(x)).map(x => { const g = x.match(/^(\d+)[\/-](\d+)(?:\((\d+)\))?/); return [+g[1], +g[2], g[3] !== undefined]; });
+  if (!sets.length) return null;
+  // le score est donné du point de vue du vainqueur
+  const perdus = sets.filter(([a, b]) => a < b).length, tb = sets.filter(x => x[2] || (x[0] + x[1] === 13)).length;
+  if (sets.length === 5 && sets[0][0] < sets[0][1] && sets[1][0] < sets[1][1]) return "remonté de deux sets à rien";
+  if (sets.length >= 3 && sets.slice(0, sets.length - 1).filter(([a, b]) => a < b).length >= 1 && sets.length === 5) return "en cinq sets";
+  if (tb >= 3) return `${tb} jeux décisifs`;
+  if (sets.length >= 2 && sets.every(([a, b]) => b === 0)) return "sans perdre un jeu";
+  if (/ab|abandon/i.test(s)) return "sur abandon";
+  return null;
+};
+
+// ---------- le brief ----------
+J.brief = function (C) {
+  const ctx = J.contexteDuJour(C);
+  const L = [], N = C.noms || {};
+  const ent = (C.entourage && C.entourage.personnes) || [];
+  L.push(`BRIEF DU MATIN — ${J.dateLongue(C.date)} · ${C.ville}${ctx.segment && ctx.segment.titre ? " (" + ctx.segment.titre + ")" : ""}`);
+  L.push("Pour toi seulement : rien de ce brief ne se dit tel quel dans le récit. Ce qui s'est passé dans le chat prime toujours.");
+
+  // météo + UE
+  const meteo = J.meteoDuJour(C.date, C.ville, { canon: C.meteoCanon || {} });
+  const ue = J.blocUE(C, ctx);
+  L.push("");
+  L.push(`MÉTÉO (${C.ville}) : ${meteo.texte}${meteo.normale != null && !meteo.canon ? ` (normale ${meteo.normale} °C)` : ""}${meteo.canicule ? " — canicule : la chaleur se vit (entraînements tôt ou tard, glace aux changements de côté, nuits chaudes)" : ""}.`);
+  L.push(meteo.pluie ? `PLUIE : oui, ${meteo.intensite}, ${meteo.moment} (TENNIS_ET_MONDE § 12). Jamais un UE, pas de bandeau.` : "PLUIE : non.");
+  if (!ue.taille) L.push("UE DU JOUR : aucun. Fin de journée : « UE du jour : aucun ».");
+  else {
+    const band = { PETIT: "🟢🟢PETIT UNEXPECTED EVENT 🟢🟢", GROS: "⚠️⚠️⚠️ GROS UNEXPECTED EVENT⚠️⚠️⚠️", MEGA: "🆘🆘🆘 MEGA UNEXPECTED EVENT 🆘🆘🆘" }[ue.taille];
+    L.push(`UE DU JOUR : ${ue.taille} (bandeau exact : ${band}), à n'importe quel moment de la journée, jamais annoncé.`);
+    if (ue.piste) {
+      L.push(`  La piste : « ${ue.piste.texte} » (${ue.piste.theme} ; ton ${ue.piste.ton}).${ue.piste.note ? " " + ue.piste.note : ""}`);
+      if (ue.qui && ue.qui.length) L.push(`  Qui : ${ue.qui.join(" ; ")}.`);
+      if (ue.secours) L.push(`  Si elle ne tient pas aujourd'hui : « ${ue.secours.texte} »${ue.secours.note ? " (" + ue.secours.note + ")" : ""}.`);
+      L.push("  Tu la racontes avec tes mots, au bon moment. Un UE crée du nouveau (jamais un fait prévu de l'ETAT), touche ma team, ma compagne, ma famille ou moi, et quelqu'un doit décider.");
+    }
+  }
+
+  // le calendrier du jour
+  const cal = (C.calendrier || []).filter(r => r.type !== "tournoi" && (r.date_debut === C.date || (r.date_fin && J.dansPeriode(C.date, r.date_debut, r.date_fin) && r.type === "perso")));
+  if (cal.length) { L.push(""); L.push("AUJOURD'HUI DANS LE CALENDRIER :"); for (const r of cal) L.push(`- ${r.titre}${r.lieu ? " (" + r.lieu + ")" : ""}${r.details && r.details.note ? " — " + r.details.note : ""}`); }
+
+  // programme et ordre de jeu
+  if (C.programmeTexte && C.programmeTexte.length) { L.push(""); L.push("PROGRAMME :"); for (const x of C.programmeTexte) L.push("- " + x); }
+  if (C.odjDemainTexte) { L.push(""); L.push("ORDRE DE JEU DE DEMAIN (il sort à 14h, heure locale : pas avant, ni dans le récit ni ailleurs) :"); L.push(C.odjDemainTexte); }
+
+  // à relire, suspens
+  const ar = (C.arelire || []).filter(a => J.dansPeriode(C.date, a.data.du || "0000", a.data.au || "9999") && (!a.data.rappel || a.data.rappel <= C.date));
+  const relire = ar.filter(a => (a.data.sorte || "relire") === "relire"), suspens = ar.filter(a => a.data.sorte === "suspens");
+  if (relire.length) { L.push(""); L.push("À RELIRE CE MATIN :"); for (const a of relire) L.push("- " + a.texte); }
+  if (suspens.length) { L.push(""); L.push("CE QUI RESTE EN SUSPENS (à faire revenir quand ça a du sens, pas tout d'un coup) :"); for (const a of suspens) L.push("- " + a.texte); }
+
+  // qui est là
+  const ici = ent.filter(p => (p.presence || []).some(s => J.dansPeriode(C.date, s.du, s.au)));
+  if (ici.length || ctx.ensemble !== null) {
+    L.push(""); L.push("QUI EST LÀ :");
+    L.push(`- ${N.partenaireCourt || "Ta compagne"} : ${ctx.ensemble ? "avec toi" : "pas avec toi (téléphone, messages)"}${ctx.segment && ctx.segment.partenaireNote ? " — " + ctx.segment.partenaireNote : ""}.`);
+    const parGroupe = {}; for (const p of ici) (parGroupe[p.groupe] = parGroupe[p.groupe] || []).push(p.court || p.nom);
+    const nomsG = { team: "Ta team", team_partenaire: "Sa team", famille: "Ta famille", famille_partenaire: "Sa famille", amis: "Amis" };
+    for (const [g, l] of Object.entries(parGroupe)) L.push(`- ${nomsG[g] || g} : ${l.join(", ")}.`);
+  }
+
+  // sur le site
+  const site = J.surLeSite(C);
+  const croiser = ctx.contexte === "tournoi" ? J.aCroiser(C, site) : [];
+  if (ctx.contexte === "tournoi" && (site.enLice.length || croiser.length)) {
+    L.push(""); L.push("SUR LE SITE :");
+    if (site.enLice.length) L.push(`- Encore en lice : ${site.enLice.map(x => x.nom).join(", ")}.`);
+    if (croiser.length) L.push(`- À croiser aujourd'hui (des idées, pas des obligations ; jamais en décor) : ${croiser.map(j => j.nom + (j.cercle && j.cercle !== "autre" ? ` (${j.cercle}${j.aimeParler ? ", elle aime bien te parler : un peu de conversation, sans aller plus loin" : ""})` : "")).join(" ; ")}.`);
+  }
+
+  // presse
+  const presse = J.salleDePresse(C, ctx);
+  if (presse) {
+    L.push(""); L.push(`SALLE DE PRESSE (si tu as une conférence) : ${presse.journalistes.map(j => j.titre.includes(" — ") || !(j.data && j.data.media) ? j.titre : `${j.titre} (${j.data.media})`).join(" ; ")}. Les autres questions : d'autres journalistes, vrais ou inventés.${presse.dejaDeuxFois.length ? " Déjà deux fois cette semaine, pas aujourd'hui : " + presse.dejaDeuxFois.join(", ") + "." : ""}`);
+  }
+
+  // le monde
+  const circuit = J.vieDuCircuit(Object.assign({}, C, { siteEnLice: site.enLice.map(x => x.nom) }));
+  if (circuit.length) { L.push(""); L.push("LE CIRCUIT AUJOURD'HUI (on l'apprend par le téléphone ou par quelqu'un ; ça ne devient un UE que si ça touche ta compagne) :"); for (const e of circuit) L.push(`- ${e.titre}${e.note ? " (" + e.note + ")" : ""}.`); }
+  const remarquables = (C.matchsRecents || []).map(m => ({ m, r: J.scoreRemarquable(m) })).filter(x => x.r).slice(0, 4);
+  if (remarquables.length) { L.push(""); L.push("DES SCORES QUI RACONTENT QUELQUE CHOSE (le déroulé s'invente à partir du score, quand quelqu'un en parle) :"); for (const { m, r } of remarquables) L.push(`- ${m.vainqueur} bat ${m.vainqueur === m.joueur_a ? m.joueur_b : m.joueur_a} ${m.score} : ${r}.`); }
+  const tel = (C.actuDuJour || []).slice(0, 6);
+  if (tel.length) { L.push(""); L.push("DANS LE TÉLÉPHONE AUJOURD'HUI (ce que tu peux lire, à son heure) :"); for (const a of tel) L.push(`- ${a.quand.slice(11)} ${a.titre}`); }
+  const tf = (C.aFaireTE4 || []).filter(x => x.date <= C.date && !x.fait);
+  if (tf.length) { L.push(""); L.push("À FAIRE DANS TE4 (une ligne hors-jeu pour Lucas, une seule fois) :"); for (const x of tf) L.push("- " + x.texte); }
+
+  return {
+    texte: L.join("\n"),
+    journee: {
+      date: C.date, ville: C.ville, contexte: ctx.contexte, ensemble: ctx.ensemble,
+      meteo: { texte: meteo.texte, tmax: meteo.tmax, pluie: meteo.pluie, intensite: meteo.intensite, canicule: meteo.canicule },
+      ue: ue.taille ? { taille: ue.taille, id: ue.piste && ue.piste.id, theme: ue.piste && ue.piste.theme, ton: ue.piste && ue.piste.ton, secours: ue.secours && ue.secours.id } : null,
+      croises: croiser.map(j => j.nom), presse: presse ? presse.journalistes.map(j => j.titre) : [],
+      circuit: circuit, remarquables: remarquables.map(x => x.m.id)
+    }
+  };
+};
