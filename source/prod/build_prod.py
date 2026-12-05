@@ -35,8 +35,12 @@ js = (open("source/prod/socle_boot.js").read() + "\n" + open("source/prod/sbshim
       + "\n" + open("source/prod/monde.js").read())
 assert "</script" not in js.lower()
 assert not re.search(r"[\w.+-]+@icloud\.com", js + data), "une vraie adresse mail est restée"
-# aucun nom ni lieu de la partie dans le code public : ils sont dans le contenu privé (ligne « prive » de base_telephone)
-assert not re.search(r"(?i)peninsula|rybakina|sofia markovic|bast0s135|lucasball|tour logistics", js + data), "un nom privé est resté dans le code"
+# aucun nom ni lieu de la partie dans le code public : ils sont dans le contenu privé (ligne « prive » de base_telephone).
+# La liste des mots à chercher est dans un fichier privé, hors du dépôt (TE4_MOTS_PRIVES, un mot par ligne).
+_mp = os.environ.get("TE4_MOTS_PRIVES")
+if _mp and os.path.exists(_mp):
+    for _w in [l.strip() for l in open(_mp, encoding="utf-8") if l.strip()]:
+        assert _w.lower() not in (js + data).lower(), "un nom privé est resté dans le code"
 
 head = """<!doctype html>
 <html lang="fr">
