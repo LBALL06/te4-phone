@@ -194,6 +194,8 @@ J.brief = function (C) {
   // à relire, suspens
   const ar = (C.arelire || []).filter(a => J.dansPeriode(C.date, a.data.du || "0000", a.data.au || "9999") && (!a.data.rappel || a.data.rappel <= C.date));
   const relire = ar.filter(a => (a.data.sorte || "relire") === "relire"), suspens = ar.filter(a => a.data.sorte === "suspens");
+  // le match de la compagne qu'aucun outil n'a joué : le serveur l'a joué hier soir pour que le tableau avance ; c'est le résultat officiel
+  for (const s of C.wtaSecours || []) { L.push(""); L.push(`LE MATCH DE ${String((C.noms && C.noms.partenaireCourt) || "ta compagne").toUpperCase()} DU ${J.dateLongue(s.date).toUpperCase()} (${s.tournoi}, ${s.tour}) n'a pas été joué avec son outil : le serveur l'a joué. ${s.vainqueur} bat ${s.vainqueur === s.a ? s.b : s.a} ${s.score}. C'est le résultat officiel (base, téléphone) ; si le chat a raconté autre chose, signale-le en hors-jeu.`); }
   if (relire.length) { L.push(""); L.push("À RELIRE CE MATIN :"); for (const a of relire) L.push("- " + a.texte); }
   if (J.reglesDuJour) { const rs = J.reglesDuJour(C, ctx); if (rs.length) { L.push(""); L.push(`LES SOURCES QUI SERVENT AUJOURD'HUI (le texte exact : outil regles) : ${rs.join(" ; ")}.`); } }
   if (suspens.length) { L.push(""); L.push("CE QUI RESTE EN SUSPENS (à faire revenir quand ça a du sens, pas tout d'un coup) :"); for (const a of suspens) L.push("- " + a.texte); }

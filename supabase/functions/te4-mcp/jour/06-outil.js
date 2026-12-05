@@ -18,7 +18,12 @@ J.tailleDe = (cal, base) => (base && base.taille) || ({ "GRAND CHELEM": 128, "MA
 J.nouvelleJournee = async function (code, args, rpc) {
   const date = String(args.date || "").trim(), ville = String(args.ville || "").trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !ville) throw new Error("date (AAAA-MM-JJ) et ville (où Lucas se réveille) sont obligatoires");
-  const X = await rpc("gpt_jour_contexte", { code, jour: date });
+  let X = await rpc("gpt_jour_contexte", { code, jour: date });
+  // des jours sautés à rattraper (la WTA du serveur) : le calendrier et les tableaux remontent jusqu'au premier jour manquant
+  {
+    const F0 = X.fiches || [], r0 = (F0.find(f => f.type === "reglages-jour") || {}).data || {}, e0 = (F0.find(f => f.type === "wta-etat") || {}).data || {};
+    if (r0.wta && e0.jusqua && e0.jusqua < J.addDays(date, -1)) X = await rpc("gpt_jour_contexte", { code, jour: date, depuis: J.addDays(e0.jusqua, 1) });
+  }
   const F = X.fiches || [], par = t => F.filter(f => f.type === t), une = t => (par(t)[0] || {}).data || null;
   const deja = F.find(f => f.type === "journee" && f.id === "journee-" + date);
   if (deja && deja.data && deja.data.brief && !args.refaire && J.norm(deja.data.ville) === J.norm(ville)) return { brief: deja.data.brief, deja_prepare: true };
@@ -36,7 +41,7 @@ J.nouvelleJournee = async function (code, args, rpc) {
   const vedettes = new Set([noms.joueur, noms.partenaire].filter(Boolean));
   const rangDe = {}; for (const j of (X.classementATP || []).concat(X.classementWTA || [])) rangDe[J.norm(j.nom)] = j.rang;
   const paysTournoi = /Paris|Monaco|Lyon|Metz/i.test(ville) ? "France" : null;
-  const fichesOut = [], actuOut = [], matchsOut = [], programmeTexte = [];
+  const fichesOut = [], actuOut = [], matchsOut = [], programmeTexte = [], classementsOut = [], wtaSecours = [];
   let odjDemainTexte = "";
   const tournoisEnCours = [], blessures = [];
 
@@ -44,19 +49,32 @@ J.nouvelleJournee = async function (code, args, rpc) {
   const joueurSet = new Set((programme.tournois && programme.tournois.joueur) || []), partenaireSet = new Set((programme.tournois && programme.tournois.partenaire) || []);
   const joueurIci = lignes.some(c => joueurSet.has(c.id) && c.date_debut <= date && (c.date_fin || c.date_debut) >= date);
   // absentes : en pause, blessées (la simulation), ou retirées par l'utilisateur
-  const absentes = new Set(reglages.absentes || []);
+  // (jour par jour : les jours rattrapés ont chacun leurs absentes, et une blessure du rattrapage compte tout de suite)
+  const absences = [];
   for (const j of journees) {
-    for (const e of (j.circuit || [])) if (e.effet === "pause" && J.joursEntre(j.date, date) < 7 * (e.semaines || 8)) absentes.add(e.sujet);
-    for (const bl of (j.blessures || [])) if (J.joursEntre(j.date, date) < 7 * bl.semaines) absentes.add(bl.nom);
+    for (const e of (j.circuit || [])) if (e.effet === "pause") absences.push({ nom: e.sujet, du: j.date, jours: 7 * (e.semaines || 8) });
+    for (const bl of (j.blessures || [])) absences.push({ nom: bl.nom, du: bl.date || j.date, jours: 7 * bl.semaines });
+  }
+  const absentesLe = d => { const s = new Set(reglages.absentes || []); for (const a of absences) if (a.du <= d && J.joursEntre(a.du, d) < a.jours) s.add(a.nom); return s; };
+  const absentes = absentesLe(date);
+  // après le lancement (réglage « wta »), le serveur fait toute la WTA : les jours sautés, le classement du lundi, les tableaux du jour
+  let S = null;
+  if (reglages.wta) {
+    const tabsExistants = {};
+    for (const f of par("tableau")) if (f.data && f.data.cree) tabsExistants[f.id.replace(/^tableau-/, "")] = f.data;
+    // un tournoi WTA en cours dans la base (avant le lancement, le chat Stats) continue avec son tableau
+    for (const c of (X.calendrier || []).filter(c => J.estWTA(c) && c.date_debut <= date && (c.date_fin || c.date_debut) >= date && !tabsExistants[c.id])) {
+      const b = J.tournoiBase(c, X.tournois || []);
+      const ms = b ? (await rpc("gpt_jour_matchs", { code, tournois: [b.id] })) || [] : [];
+      if (ms.length) tabsExistants[c.id] = Object.assign(J.tableauDepuisBase(J.tailleWTA(c) >= 96 ? 128 : J.tailleWTA(c) > 32 ? 64 : 32, ms), { cree: true, du: c.date_debut, au: c.date_fin || c.date_debut, categorie: J.categorieWTA(c), titre: c.titre, entrants: J.tailleWTA(c) });
+    }
+    const registre = (await rpc("gpt_wta_points", { code, du: J.addDays(date, -400), au: date })) || [];
+    S = J.preparerWTA({ date, cal: X.calendrier || [], X, par, une, reglages, noms, programme, absentes, absences, absentesLe, registre, tabsExistants });
   }
   const actifs = [];
   for (const { cal: c, base } of bases) {
-    let tab = (par("tableau").find(f => f.id === "tableau-" + c.id) || {}).data || null;
-    // après le lancement, le serveur tire lui-même les tableaux WTA des tournois suivis
-    const suivi = partenaireSet.has(c.id) || joueurSet.has(c.id) || joueurIci;
-    if (!tab && reglages.wta && c.circuit === "WTA" && suivi && !base) tab = J.creerTableau(c.id, J.tailleDe(c, null), X.classementWTA || [], { absentes: [...absentes].filter(n => n !== noms.partenaire).concat(partenaireSet.has(c.id) ? [] : [noms.partenaire]) });
+    let tab = (S && S.tabs[c.id]) || (par("tableau").find(f => f.id === "tableau-" + c.id) || {}).data || null;
     tab = tab || (base ? J.tableauDepuisBase(J.tailleDe(c, base) >= 96 ? 128 : J.tailleDe(c, base) > 32 ? 64 : 32, matchs.filter(m => m.tournoi_id === base.id)) : null);
-    if (tab && tab.cree && !fichesOut.some(f => f.id === "tableau-" + c.id)) fichesOut.push({ id: "tableau-" + c.id, type: "tableau", titre: "Tableau " + c.titre, data: tab });
     if (!tab) continue;
     tournoisEnCours.push({ id: base ? base.id : c.id, cal: c.id, circuit: c.circuit, pays: paysTournoi });
     actifs.push({ c, base, tab, prog: J.programmeDe(Object.assign({ id: c.id, taille: tab.entrants || tab.taille }, c), c.circuit) });
@@ -85,19 +103,19 @@ J.nouvelleJournee = async function (code, args, rpc) {
   // le premier jour sur place, l'ordre de jeu d'aujourd'hui n'a pas été préparé hier : on le fait maintenant (publié hier à 14h)
   let odjAujourdhui = par("odj").filter(f => f.data && f.data.date === date);
   if (!odjAujourdhui.length && actifs.length) { const o = faireOdj(date); odjAujourdhui = o.fiches; fichesOut.push(...o.fiches); }
-  // la simulation WTA du jour (seulement après le lancement : réglage « wta »)
-  for (const { c, tab, prog } of actifs) {
-    if (!(reglages.wta && c.circuit === "WTA" && tab.cree)) continue;
-    const joueuses = {}; for (const j of (X.classementWTA || [])) joueuses[j.nom] = { points: j.points, rang: j.rang, age: j.age, pays: j.pays };
-    const res = J.simulerJour(tab, prog, date, J.villeTournoi(c), { joueuses, surfaces: une("wta-surfaces") || {}, surface: /gazon/i.test((c.details || {}).surface || "") ? "gazon" : /terre/i.test((c.details || {}).surface || "") ? "terre" : "dur", partenaire: noms.partenaire, pays: paysTournoi, regles: reglages.regles || null });
-    for (const x of res) for (const bl of (x.blesses || [])) blessures.push(bl);
-    const odjAuj = odjAujourdhui.find(f => f.data.tournoi === c.id);
-    J.heuresDuJour(res, odjAuj && odjAuj.data.grille, "11:00");
-    for (const x of res) if (x.fin && tab.resultats[x.cle]) tab.resultats[x.cle].fin = x.fin;
-    fichesOut.push({ id: `resultats-${c.id}-${date}`, type: "resultats-jour", titre: `Résultats ${c.titre} ${date}`, data: { date, tournoi: c.id, circuit: "WTA", matchs: res } });
+  // les matchs WTA d'aujourd'hui, partout (les heures : l'ordre de jeu du site, publié hier)
+  if (S) {
+    const grilles = {}; for (const f of odjAujourdhui) if (f.data && f.data.grille) grilles[f.data.tournoi] = f.data.grille;
+    if (!S.dejaJoue) J.jouerWTA(S, date, grilles);
+    const o = J.finirWTA(S);
+    fichesOut.push(...o.fiches); matchsOut.push(...o.matchs); for (const bl of o.blessures) blessures.push(bl); classementsOut.push(...o.classements);
+    wtaSecours.push(...(o.secours || []));
     // les résultats d'hier passent dans les matchs de la base (le téléphone les montre partout)
-    const hier = par("resultats-jour").find(f => f.data && f.data.date === J.addDays(date, -1) && f.data.tournoi === c.id);
-    for (const x of (hier && hier.data.matchs) || []) if (x.vainqueur) matchsOut.push({ id: `${c.id}-${x.cle}`, tournoi_id: c.id, circuit: "WTA", tour: x.tour, ordre: null, date: J.addDays(date, -1), joueur_a: x.a, joueur_b: x.b, vainqueur: x.vainqueur, score: x.score, ref: x.ref || null, stats: { duree: x.duree || null, simulation: true } });
+    // (depuis le dernier jour préparé : après des jours sautés, rien ne se perd ; l'écriture est idempotente)
+    for (const f of par("resultats-jour").filter(f => f.data && f.data.date < date && f.data.circuit === "WTA")) {
+      const c = (X.calendrier || []).find(x => x.id === f.data.tournoi) || { id: f.data.tournoi };
+      for (const x of f.data.matchs || []) if (x.vainqueur) matchsOut.push(J.ligneMatch(c, x, f.data.date));
+    }
   }
   // l'ordre de jeu de demain (il tient compte des résultats d'aujourd'hui)
   { const o = faireOdj(J.addDays(date, 1), date); fichesOut.push(...o.fiches); odjDemainTexte = o.texte; }
@@ -125,7 +143,7 @@ J.nouvelleJournee = async function (code, args, rpc) {
     exclusCircuit: [noms.joueur, noms.partenaire].concat((une("cercles") || { joueurs: [] }).joueurs.filter(j => j.cercle === "proche").map(j => j.nom)).filter(Boolean),
     exclusSite: [noms.joueur].filter(Boolean),
     matchsRecents: matchsPasses.filter(m => !journees.some(j => (j.remarquables || []).includes(m.id))).sort((a, b) => (b.ordre || 0) - (a.ordre || 0)).slice(0, 24),
-    aFaireTE4: par("a-faire-te4").map(f => f.data), programmeTexte, odjDemainTexte, joueurIci
+    aFaireTE4: par("a-faire-te4").map(f => f.data), programmeTexte, odjDemainTexte, joueurIci, wtaSecours
   };
   const b = J.brief(C);
   // les nouvelles du circuit apparaissent dans le téléphone, dans la journée
@@ -135,5 +153,6 @@ J.nouvelleJournee = async function (code, args, rpc) {
   });
   fichesOut.push({ id: "journee-" + date, type: "journee", titre: "Journée du " + date, data: Object.assign({}, b.journee, { brief: b.texte, blessures }) });
   const ecrit = await rpc("gpt_jour_ecrire", { code, jour: date, fiches: fichesOut, matchs: matchsOut, actu: actuOut, meteo: b.journee.meteo.texte });
+  if (classementsOut.length) ecrit.classements = await rpc("gpt_wta_classement", { code, lignes: classementsOut });
   return { brief: b.texte, enregistre: ecrit };
 };

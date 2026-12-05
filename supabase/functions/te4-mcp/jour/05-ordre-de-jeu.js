@@ -222,6 +222,13 @@ J.simulerJour = function (tab, prog, date, ville, ctx) {
   for (const m of ms) {
     if (m.res || !m.a || !m.b) continue;
     if (ctx.partenaire && (m.a === ctx.partenaire || m.b === ctx.partenaire)) { out.push({ cle: `${m.tour}-${m.i}`, a: m.a, b: m.b, attente: "le match de la compagne (son propre outil)" }); continue; }
+    out.push(J.unMatchWTA(tab, m, date, ville, ctx));
+  }
+  return out;
+};
+// un match simulé (le moteur de SIMULATION DES MATCHS), écrit dans le tableau
+J.unMatchWTA = function (tab, m, date, ville, ctx) {
+  {
     const ja = ctx.joueuses[m.a] || {}, jb = ctx.joueuses[m.b] || {};
     const ba = J.blessure(date, ville, m.tour, m.a, ja.age || 25, ja.charge || 0, ja.rechute || 0);
     const bb = J.blessure(date, ville, m.tour, m.b, jb.age || 25, jb.charge || 0, jb.rechute || 0);
@@ -240,8 +247,20 @@ J.simulerJour = function (tab, prog, date, ville, ctx) {
     // qui sort blessée (forfait, abandon, ou gêne qui laisse des semaines d'arrêt)
     res.blesses = [[m.a, ba], [m.b, bb]].filter(([, x]) => x && x[2] > 0).map(([nom, x]) => ({ nom, type: x[0], semaines: x[2] }));
     tab.resultats[`${m.tour}-${m.i}`] = { vainqueur: res.vainqueur, score: res.score, ref: res.ref, date };
-    out.push(Object.assign({ cle: `${m.tour}-${m.i}`, tour: m.tour, a: m.a, b: m.b }, res));
+    return Object.assign({ cle: `${m.tour}-${m.i}`, tour: m.tour, a: m.a, b: m.b }, res);
   }
+};
+// le match de la compagne d'un jour passé qui n'a jamais été joué avec son outil : le serveur le joue (secours), sinon le tableau s'arrête
+// (les tours du tableau et ceux du programme s'alignent par la fin : un tableau qui commence en cours de tournoi a moins de tours)
+J.matchsEnRetard = function (tab, prog, jour, partenaire) {
+  if (!partenaire) return [];
+  const tt = J.toursDe(tab.taille), tp = Object.keys(prog), out = [];
+  tt.forEach((tour, i) => {
+    const jours = prog[tp[tp.length - tt.length + i]] || prog[tour];
+    const dernier = jours && jours[jours.length - 1];
+    if (!dernier || dernier >= jour) return;
+    for (const m of J.joueursDuTour(tab, tour)) if (!m.res && m.a && m.b && (m.a === partenaire || m.b === partenaire)) out.push(Object.assign({ jour: dernier }, m));
+  });
   return out;
 };
 

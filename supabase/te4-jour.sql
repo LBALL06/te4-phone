@@ -2,7 +2,9 @@
 -- Trois fonctions, avec le même code que le carnet (prive.cle) : lire le contexte d'un jour, lire des matchs, enregistrer la journée.
 -- À lancer une fois dans Supabase › SQL Editor (après te4-phone.sql et te4-base.sql). Aucun secret ici.
 
-create or replace function public.gpt_jour_contexte(code text, jour date)
+-- depuis : le premier jour à rattraper (la WTA du serveur, quand des jours ont été sautés) : le calendrier et les tableaux remontent jusque-là
+drop function if exists public.gpt_jour_contexte(text, date);
+create or replace function public.gpt_jour_contexte(code text, jour date, depuis date default null)
 returns jsonb
 language plpgsql security definer
 set search_path = ''
@@ -18,16 +20,18 @@ begin
   select max(c.date) into da from public.base_classements c where c.circuit = 'ATP' and c.type = 'technique' and c.date <= jour;
   select jsonb_build_object(
     'jour', jour,
+    'dateWTA', dw,
     'etat', (select s.data from public.carnet s where s.collection = 'save' and s.id = 'state'),
     'fiches', coalesce((select jsonb_agg(jsonb_build_object('id', f.id, 'type', f.type, 'titre', f.titre, 'texte', f.texte, 'tags', f.tags, 'data', f.data))
         from public.base_fiches f
-        where f.type in ('ue', 'circuit', 'arelire', 'journaliste', 'entourage', 'cercles', 'programme', 'meteo-canon', 'noms', 'a-faire-te4', 'reglages-jour', 'tableau', 'wta-surfaces')
+        where f.type in ('ue', 'circuit', 'arelire', 'journaliste', 'entourage', 'cercles', 'programme', 'meteo-canon', 'noms', 'a-faire-te4', 'reglages-jour', 'wta-surfaces', 'wta-etat', 'reglages-regles')
+           or (f.type = 'tableau' and coalesce(f.data->>'au', '9999') >= (least(jour, coalesce(depuis, jour)) - 2)::text)
            or (f.type = 'journee' and f.id >= 'journee-' || (jour - 400)::text and f.id < 'journee-' || jour::text)
            or (f.type = 'journee' and f.id = 'journee-' || jour::text)
            or (f.type = 'odj' and (f.data->>'date') in (jour::text, (jour + 1)::text))
-           or (f.type = 'resultats-jour' and (f.data->>'date') in ((jour - 1)::text, jour::text))), '[]'::jsonb),
+           or (f.type = 'resultats-jour' and (f.data->>'date') >= (least(jour, coalesce(depuis, jour)) - 1)::text and (f.data->>'date') <= jour::text)), '[]'::jsonb),
     'calendrier', coalesce((select jsonb_agg(to_jsonb(c)) from public.base_calendrier c
-        where c.date_debut <= jour + 1 and coalesce(c.date_fin, c.date_debut) >= jour - 1), '[]'::jsonb),
+        where c.date_debut <= jour + 1 and coalesce(c.date_fin, c.date_debut) >= least(jour, coalesce(depuis, jour)) - 1), '[]'::jsonb),
     'tournois', coalesce((select jsonb_agg(to_jsonb(t)) from public.base_tournois t where t.annee = extract(year from jour)::int), '[]'::jsonb),
     'classementWTA', coalesce((select jsonb_agg(jsonb_build_object('nom', c.nom, 'rang', c.rang, 'points', c.points, 'age', j.age, 'pays', j.pays) order by c.rang)
         from public.base_classements c left join public.base_joueurs j on j.id = c.joueur_id
@@ -91,9 +95,9 @@ begin
 end;
 $$;
 
-revoke all on function public.gpt_jour_contexte(text, date) from public;
+revoke all on function public.gpt_jour_contexte(text, date, date) from public;
 revoke all on function public.gpt_jour_matchs(text, text[]) from public;
 revoke all on function public.gpt_jour_ecrire(text, date, jsonb, jsonb, jsonb, text) from public;
-grant execute on function public.gpt_jour_contexte(text, date) to anon, authenticated;
+grant execute on function public.gpt_jour_contexte(text, date, date) to anon, authenticated;
 grant execute on function public.gpt_jour_matchs(text, text[]) to anon, authenticated;
 grant execute on function public.gpt_jour_ecrire(text, date, jsonb, jsonb, jsonb, text) to anon, authenticated;
