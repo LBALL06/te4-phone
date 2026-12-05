@@ -112,7 +112,7 @@ const ECRIRE_PROPS = {
             "tendance",
             "abonnes"
           ],
-          "description": "monde : x = un post X, ig = un post ou un commentaire Instagram, tendance = une tendance X (texte = le sujet), abonnes = les abonnés de Lucas qui bougent après un grand moment (sujet = ig ou x ; texte = le gain, « +180000 », qui arrive sur trois jours à partir de date et heure). Sur X, Lucas est @BAST0S135, un compte anonyme : personne ne sait que c'est lui ; ses abonnés X ne bougent que si un de ses posts tourne."
+          "description": "monde : x = un post X, ig = un post ou un commentaire Instagram, tendance = une tendance X (texte = le sujet), abonnes = les abonnés de Lucas qui bougent après un grand moment (sujet = ig ou x ; texte = le gain, « +180000 », qui arrive sur trois jours à partir de date et heure). Sur X, Lucas a un compte anonyme : personne ne sait que c'est lui ; ses abonnés X ne bougent que si un de ses posts tourne."
         },
         "compte": {
           "type": "string",

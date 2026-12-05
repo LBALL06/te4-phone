@@ -5,7 +5,7 @@ set client_min_messages = warning;
 
 -- 1. Les tiroirs
 create table if not exists public.base_joueurs (
-  id       text primary key,                 -- atp-jannik-sinner, wta-elena-rybakina
+  id       text primary key,                 -- atp-jannik-sinner, wta-iga-swiatek
   circuit  text not null check (circuit in ('ATP', 'WTA')),
   nom      text not null,
   abrege   text,                             -- « J.Sinner », comme dans les tableaux du jeu
