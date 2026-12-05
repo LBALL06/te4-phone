@@ -174,6 +174,30 @@ const TOOLS = [
       refaire: { type: "boolean", description: "true seulement si l'utilisateur demande de refaire le brief du jour" }
     } },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+  },
+  {
+    name: "regles",
+    title: "Relire une règle des sources",
+    description: "Renvoie, mot pour mot, les passages des sources qui parlent d'un sujet (« conférence de presse », « le match de ma compagne », « langues », « arrêts », « météo », « sponsors »…). À appeler quand un moment arrive (avant une conférence, un match, une scène avec quelqu'un) ou en cas de doute. Les sources entières restent la référence ; ce qui a été décidé dans le chat depuis prime.",
+    inputSchema: { type: "object", required: ["sujet"], additionalProperties: false, properties: {
+      sujet: { type: "string", description: "Le sujet, en quelques mots" },
+      n: { type: "integer", description: "Nombre de passages (3 par défaut, 8 au plus)" },
+      source: { type: "string", enum: ["toutes", "etat"], description: "etat : chercher seulement dans l'ETAT" }
+    } },
+    annotations: { readOnlyHint: true, openWorldHint: false }
+  },
+  {
+    name: "archives",
+    title: "Chercher dans les archives",
+    description: "Cherche dans les archives de la partie (2023 à aujourd'hui, journée par journée) : une personne, un lieu, un souvenir, une promesse, « la dernière fois que… ». Renvoie des extraits datés ; avec id, renvoie la journée entière. Ce qui n'est pas dans les archives ne s'invente pas.",
+    inputSchema: { type: "object", additionalProperties: false, properties: {
+      question: { type: "string", description: "Ce que tu cherches (des noms, un lieu, un sujet)" },
+      du: { type: "string", description: "À partir de cette date (AAAA-MM-JJ), facultatif" },
+      au: { type: "string", description: "Jusqu'à cette date (AAAA-MM-JJ), facultatif" },
+      n: { type: "integer", description: "Nombre de résultats (5 par défaut)" },
+      id: { type: "string", description: "L'id d'un résultat, pour le lire en entier" }
+    } },
+    annotations: { readOnlyHint: true, openWorldHint: false }
   }
 ];
 
@@ -852,6 +876,7 @@ J.brief = function (C) {
   const ar = (C.arelire || []).filter(a => J.dansPeriode(C.date, a.data.du || "0000", a.data.au || "9999") && (!a.data.rappel || a.data.rappel <= C.date));
   const relire = ar.filter(a => (a.data.sorte || "relire") === "relire"), suspens = ar.filter(a => a.data.sorte === "suspens");
   if (relire.length) { L.push(""); L.push("À RELIRE CE MATIN :"); for (const a of relire) L.push("- " + a.texte); }
+  if (J.reglesDuJour) { const rs = J.reglesDuJour(C, ctx); if (rs.length) { L.push(""); L.push(`LES SOURCES QUI SERVENT AUJOURD'HUI (le texte exact : outil regles) : ${rs.join(" ; ")}.`); } }
   if (suspens.length) { L.push(""); L.push("CE QUI RESTE EN SUSPENS (à faire revenir quand ça a du sens, pas tout d'un coup) :"); for (const a of suspens) L.push("- " + a.texte); }
 
   // qui est là
@@ -1312,6 +1337,81 @@ J.nouvelleJournee = async function (code, args, rpc) {
   return { brief: b.texte, enregistre: ecrit };
 };
 }
+// --- 07-regles.js ---
+{
+// TE4 2.0 — étape 4 : les règles à la demande (les sources découpées en fiches, mot pour mot) et la recherche dans les archives.
+const J = globalThis.__TE4J;
+
+J.MOTS_VIDES = new Set(("les des une un le la de du et en au aux pour par sur dans avec sans que qui quoi quand comment est sont ete etre fait faire " +
+  "ce cette ces son sa ses leur leurs il elle ils elles on nous vous je tu me te se lui mon ma mes ton ta tes pas plus tres tout tous toute " +
+  "dit dire apres avant pendant entre vers chez quel quelle quels quelles ou mais donc car comme si deja encore aussi bien regle regles combien comment pourquoi quoi doit faut peut").split(" "));
+
+// la question du narrateur → les mots (requête « ou »), la question entière (bonus « et ») et les sujets reconnus
+J.requete = function (texte) {
+  const t = J.norm(String(texte || ""));
+  const mots = [...new Set(t.split(/[^a-z0-9]+/).filter(w => w.length >= 3 && !J.MOTS_VIDES.has(w)))].slice(0, 14);
+  return { mots, question: t };
+};
+
+J.regles = async function (code, args, rpc) {
+  const sujet = String(args.sujet || "").trim();
+  if (!sujet) throw new Error("sujet obligatoire (par exemple « conférence de presse », « les langues », « la météo »)");
+  const q = J.requete(sujet);
+  const n = Math.max(1, Math.min(8, +args.n || 3));
+  const res = await rpc("gpt_regles", { code, mots: q.mots, question: q.question, types: args.source === "etat" ? ["etat"] : null, n });
+  if (!res || !res.length) return { texte: `Rien dans les sources pour « ${sujet} ». Les sources entières restent la référence.`, fiches: [] };
+  const texte = res.map(f => `【${f.repere || f.titre}${f.repere && !f.repere.endsWith(f.titre) ? " — " + f.titre : ""}】\n${f.texte}`).join("\n\n");
+  return { texte: `Ce que disent les sources (mot pour mot ; si le chat a décidé autrement depuis, le chat prime) :\n\n${texte}`, fiches: res.map(f => ({ id: f.id, repere: f.repere, titre: f.titre })) };
+};
+
+J.archives = async function (code, args, rpc) {
+  if (args.id || (Array.isArray(args.ids) && args.ids.length)) {
+    const ids = args.ids && args.ids.length ? args.ids : [args.id];
+    const res = await rpc("gpt_archive", { code, ids: ids.map(String) });
+    if (!res || !res.length) return { texte: "Aucune archive avec cet identifiant." };
+    return { texte: res.map(a => `【${a.titre}${a.du ? " — " + a.du + (a.au && a.au !== a.du ? " → " + a.au : "") : ""}】\n${a.texte}`).join("\n\n") };
+  }
+  const question = String(args.question || "").trim();
+  if (!question) throw new Error("question obligatoire (des noms, un lieu, un sujet)");
+  const q = J.requete(question);
+  if (!q.mots.length) return { texte: "Question trop vague : donne un nom, un lieu, un sujet." };
+  const res = await rpc("gpt_archives", { code, mots: q.mots, du: args.du || null, au: args.au || null, n: Math.max(1, Math.min(10, +args.n || 5)) });
+  if (!res || !res.length) return { texte: `Rien dans les archives pour « ${question} ». Ne l'invente pas : si c'est important, demande à Lucas.`, resultats: [] };
+  const lignes = res.map(a => `- [${a.id}] ${a.du || "?"}${a.au && a.au !== a.du ? " → " + a.au : ""} — ${a.titre}${a.genre === "detail" ? " (détail tiré des chats)" : ""} : ${a.extrait}`);
+  return {
+    texte: `Dans les archives (les plus proches d'abord ; pour lire une journée en entier : archives avec son id) :\n${lignes.join("\n")}`,
+    resultats: res.map(a => ({ id: a.id, du: a.du, titre: a.titre }))
+  };
+};
+
+// les sections des sources à relire aujourd'hui, d'après la journée (pour le brief du matin)
+J.PERIODES_SEMAINE = [[1, 4, "1"], [5, 12, "2"], [13, 19, "3"], [20, 22, "4"], [23, 25, "5"], [26, 27, "6"], [28, 33, "7"], [34, 36, "8"], [37, 41, "9"], [42, 43, "10a"], [44, 44, "10b"], [45, 46, "11"], [47, 53, "12"]];
+J.semaineIso = function (date) {
+  const d = new Date(date + "T00:00:00Z"), n = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - n);
+  return Math.ceil(((d - Date.UTC(d.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7);
+};
+J.periodeDe = function (date) {
+  // Wimbledon commence la veille du premier jour, le dimanche (PÉRIODE 6 § 1)
+  if (new Date(date + "T12:00:00Z").getUTCDay() === 0 && J.semaineIso(J.addDays(date, 1)) === 26) return "6";
+  const s = J.semaineIso(date), m = +date.slice(5, 7);
+  if (m === 12 && s <= 2) return "12";
+  return (J.PERIODES_SEMAINE.find(([a, b]) => s >= a && s <= b) || [0, 0, "12"])[2];
+};
+J.reglesDuJour = function (C, ctx) {
+  const out = [`PÉRIODE ${J.periodeDe(C.date)}`];
+  const prog = (C.programmeTexte || []).join(" ");
+  const joueur = C.noms && C.noms.joueur, partenaire = C.noms && C.noms.partenaire;
+  if (joueur && prog.includes(joueur)) out.push("T&M § 3 ter (ton match)", "T&M § 5 à 10 (la conférence)");
+  if (partenaire && prog.includes(partenaire)) out.push(`T&M § 3 ter (le match de ${(C.noms && C.noms.partenaireCourt) || "sa compagne"})`);
+  if (ctx.contexte === "maison") out.push("VIE_HORS_COURT § 1 (la maison)");
+  const cal = (C.calendrier || []).filter(r => r.date_debut <= C.date && (r.date_fin || r.date_debut) >= C.date);
+  if (cal.some(r => r.type === "council")) out.push("COUNCIL § 3 et § 6");
+  if (cal.some(r => /sponsor|nike|shooting|tournage|business/i.test(r.titre))) out.push("SPONSORS § 4 (le business)");
+  if (cal.some(r => /laver cup/i.test(r.titre))) out.push("LAVER CUP");
+  return [...new Set(out)];
+};
+}
 // ==== FIN DU BRIEF ====
 
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "POST, GET, OPTIONS, DELETE", "Access-Control-Allow-Headers": "*", "Access-Control-Expose-Headers": "Mcp-Session-Id" };
@@ -1334,6 +1434,8 @@ async function callTool(code, name, args) {
     return await rpc("gpt_ecrire", body);
   }
   if (name === "nouvelleJournee") return await globalThis.__TE4J.nouvelleJournee(code, args, rpc);
+  if (name === "regles") return await globalThis.__TE4J.regles(code, args, rpc);
+  if (name === "archives") return await globalThis.__TE4J.archives(code, args, rpc);
   throw new Error("outil inconnu : " + name);
 }
 
