@@ -144,7 +144,7 @@ J.meteoDuJour = function (date, ville, opts) {
 };
 
 // ---------- 4. Le choix de la piste ----------
-// contexte.lieux : où se passe la journée (tournoi, hotel, restaurant, ville, voyage, maison, vacances) ; contexte.ensemble : Lucas et Elena ensemble
+// contexte.lieux : où se passe la journée (tournoi, hotel, restaurant, ville, voyage, maison, vacances) ; contexte.ensemble : le joueur et sa compagne ensemble
 J.choisirPiste = function (date, taille, pistes, historique, contexte) {
   historique = (historique || []).filter(h => h.date < date).sort((a, b) => a.date < b.date ? -1 : 1);
   const deja = new Set(historique.map(h => h.id));
@@ -152,7 +152,7 @@ J.choisirPiste = function (date, taille, pistes, historique, contexte) {
   const lieux = new Set(contexte.lieux || ["partout"]);
   let c = pistes.filter(p => p.taille === taille && !deja.has(p.id) && (!p.ensemble || contexte.ensemble) &&
     (p.lieux.includes("partout") || p.lieux.some(l => lieux.has(l))) &&
-    (!p.qui.includes("elena") || contexte.elena !== false) &&
+    (!p.qui.includes("partenaire") || contexte.partenaire !== false) &&
     !(p.conditions && p.conditions.some(k => !(contexte.conditions || []).includes(k))));
   const sansTheme = c.filter(p => !derniers.includes(p.theme));
   if (sansTheme.length >= 5) c = sansTheme;
