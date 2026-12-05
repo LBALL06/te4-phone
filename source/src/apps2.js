@@ -3,7 +3,8 @@
 const ISO = { FRA: "FR", ITA: "IT", ESP: "ES", USA: "US", GER: "DE", SRB: "RS", CAN: "CA", AUS: "AU", GBR: "GB", NOR: "NO", DEN: "DK", GRE: "GR", BUL: "BG", POL: "PL", CZE: "CZ", ARG: "AR", CHI: "CL", NED: "NL", BEL: "BE", SUI: "CH", AUT: "AT", KAZ: "KZ", CHN: "CN", JPN: "JP", POR: "PT", CRO: "HR", HUN: "HU", FIN: "FI", SWE: "SE", BRA: "BR", COL: "CO", PER: "PE", UKR: "UA", TPE: "TW", KOR: "KR", IND: "IN", RSA: "ZA", SVK: "SK", SLO: "SI", MON: "MC", LAT: "LV", LTU: "LT", EST: "EE", GEO: "GE", BOL: "BO", URU: "UY", ECU: "EC", MEX: "MX", PHI: "PH", NZL: "NZ", TUN: "TN", MAR: "MA", EGY: "EG", ISR: "IL", TUR: "TR", ROU: "RO", MDA: "MD", BIH: "BA", MNE: "ME", CYP: "CY", LUX: "LU", IRL: "IE", HKG: "HK", THA: "TH", INA: "ID" };
 const flagOf = c => ISO[c] ? String.fromCodePoint(...[...ISO[c]].map(ch => 0x1f1a5 + ch.charCodeAt(0))) : "";
 const slug = n => String(n).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
-const KNOWN = { "Jannik Sinner": "janniksin", "Carlos Alcaraz": "carlitosalcarazz", "Alexander Zverev": "alexzverev123", "Félix Auger-Aliassime": "felixaliassime", "Aryna Sabalenka": "arynasabalenka", "Coco Gauff": "cocogauff" };
+/* les vrais pseudos Instagram : ceux du code, plus ceux du contenu privé (D.ig.known, nom → pseudo) */
+const KNOWN = Object.assign({ "Jannik Sinner": "janniksin", "Carlos Alcaraz": "carlitosalcarazz", "Alexander Zverev": "alexzverev123", "Félix Auger-Aliassime": "felixaliassime", "Aryna Sabalenka": "arynasabalenka", "Coco Gauff": "cocogauff" }, (D.ig && D.ig.known) || {});
 const MEDIA_F = { rolandgarros: "4,2 M", atptour: "5,6 M", wta: "3,1 M", niketennis: "8,9 M", lequipe: "4,8 M", universtennis: "212 k", letweener: "96 k", tennistv: "1,9 M", eurosport_fr: "1,2 M", pvsportfr: "310 k", championsleague: "112 M" };
 const MEDIA_B = { rolandgarros: "Official account of Roland-Garros 🎾", atptour: "The official account of the ATP Tour", wta: "The official account of the WTA", niketennis: "Nike Tennis", lequipe: "Le compte officiel de L'Équipe", universtennis: "Toute l'actu du tennis 🎾", letweener: "Le tennis, autrement", tennistv: "The official streaming service of the ATP Tour", eurosport_fr: "Eurosport France", pvsportfr: "Prime Video Sport France", championsleague: "The official account of the UEFA Champions League" };
 const ACCS = (() => {
@@ -15,7 +16,14 @@ const ACCS = (() => {
   return m;
 })();
 function acc(u) { return ACCS[u] || { u, nom: u, kind: "fan" }; }
-function fakeF(u, r) { let x = 0; for (const ch of u) x = (x * 31 + ch.charCodeAt(0)) >>> 0; const base = 11e6 / Math.pow(r || 150, 0.9) * (0.7 + (x % 60) / 100); return base >= 1e6 ? (base / 1e6).toFixed(1).replace(".", ",") + " M" : Math.round(base / 1e3) + " k"; }
+function fakeF(u, r) { let x = 0; for (const ch of u) x = (x * 31 + ch.charCodeAt(0)) >>> 0; const base = 4e6 / Math.pow(r || 150, 0.85) * (0.6 + (x % 80) / 100); return base >= 1e6 ? (base / 1e6).toFixed(1).replace(".", ",") + " M" : Math.round(base / 1e3) + " k"; }
+/* les abonnés d'un compte Insta : les vrais chiffres connus (médias, D.ig.followers), sinon une estimation selon le classement ; ils grossissent un peu avec le temps de la partie */
+function igFollowers(u, A) {
+  const v = MEDIA_F[u] || ((D.ig && D.ig.followers) || {})[u] || (A && A.kind === "athlete" ? fakeF(u, A.r) : null);
+  if (!v) return "312";
+  try { const n = parseAb(v); if (n) { const j = Math.max(0, (parseD(now().date) - parseD("2027-06-01")) / 864e5); return fmtAb(Math.round(n * (1 + 0.0003 * j))); } } catch (e) { }
+  return v;
+}
 function igThread(id) {
   const t = D.ig.dm.principal.concat(D.ig.dm.invitations).find(t => t.id === id);
   if (t) return t;
@@ -239,7 +247,7 @@ function igProfileView(a) {
   const isF = !me && flag(IGD, "follows", a.u);
   const bio = me ? igMe().bio : A.kind === "athlete" ? [flagOf(A.c), A.tour ? A.tour + " · n°" + A.r : ""].filter(Boolean).join("  ") : MEDIA_B[a.u] || "";
   const cat = me ? "" : A.kind === "athlete" ? "Athlète" : A.kind === "media" ? (a.u === "niketennis" ? "Marque" : "Média/actualités") : "";
-  const stats = me ? [[String(mine.length), "publications"], [D.ig.me.abonnes, "followers"], [String(follows), "suivi(e)s"]] : [[String(Math.max(posts.length, A.kind === "athlete" ? 300 + (A.r || 100) * 3 : 4000)), "publications"], [MEDIA_F[a.u] || (A.kind === "athlete" ? fakeF(a.u, A.r) : "312"), "followers"], [A.kind === "athlete" ? String(200 + (A.r || 50) % 500) : "180", "suivi(e)s"]];
+  const stats = me ? [[String(mine.length), "publications"], [D.ig.me.abonnes, "followers"], [String(follows), "suivi(e)s"]] : [[String(Math.max(posts.length, A.kind === "athlete" ? 300 + (A.r || 100) * 3 : 4000)), "publications"], [igFollowers(a.u, A), "followers"], [A.kind === "athlete" ? String(200 + (A.r || 50) % 500) : "180", "suivi(e)s"]];
   return h("div", { class: "scroll" },
     h("div", { class: "row", style: "padding:56px 14px 8px;gap:10px" }, me ? null : igBack(), h("div", { class: "grow", style: "font-size:22px;font-weight:700" }, me ? igMe().user : a.u, (me || A.v) ? h("span", { class: "ver", style: "width:16px;height:16px;line-height:16px;font-size:10px" }, "✓") : null),
       me ? h("button", { onclick: () => go(IgNew) }, svg("plusb")) : h("button", { onclick: () => toast("Notifications de publications activées") }, svg("bell")),
