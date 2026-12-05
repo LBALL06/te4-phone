@@ -6,7 +6,7 @@ const SB_URL = "https://efgurlraktzabrtfufbf.supabase.co";
 const SB_KEY = "sb_publishable_ReK4lBtvxCYPAus859xbnQ_BOYQ3vmX";
 const VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
-const INSTRUCTIONS = "Le téléphone de Lucas Ball dans sa partie. Au début de CHAQUE réponse, appelle lireCarnet : l'heure de la partie et ce que Lucas a fait sur son téléphone depuis ta dernière lecture ; traite-le comme s'il l'avait fait dans le récit. Ce que Lucas reçoit (messages WhatsApp ou Instagram, mails, évènements) s'envoie avec ecrireCarnet, pas en entier dans le récit : le récit dit seulement qui lui écrit. À la fin de chaque réponse, ecrireCarnet avec heure_partie, l'heure où tu t'arrêtes. La date et l'heure d'un élément ne dépassent jamais heure_partie. N'écris jamais de message de la part de Lucas.";
+const INSTRUCTIONS = "Le téléphone de Lucas dans sa partie. Au début de CHAQUE réponse, appelle lireCarnet : l'heure de la partie et ce que Lucas a fait sur son téléphone depuis ta dernière lecture ; traite-le comme s'il l'avait fait dans le récit. Ce que Lucas reçoit (messages WhatsApp ou Instagram, mails, évènements) s'envoie avec ecrireCarnet, pas en entier dans le récit : le récit dit seulement qui lui écrit. À la fin de chaque réponse, ecrireCarnet avec heure_partie, l'heure où tu t'arrêtes. La date et l'heure d'un élément ne dépassent jamais heure_partie. N'écris jamais de message de la part de Lucas.";
 
 const ECRIRE_PROPS = {
   "heure_partie": {
@@ -54,7 +54,7 @@ const ECRIRE_PROPS = {
         },
         "conv": {
           "type": "string",
-          "description": "msgs : la conversation. WhatsApp : le contact (« Matteo », « Maman », « Julien », « Elena »…) ou le groupe (« Les Balls », « My Famille », « Lucas × Lena — Tour Logistics », « Grand Slam Player Advisory Council », et ceux de la team : « général », « tournoi », « business », « planning voyage », « médical / récup », « performance / analyse », « médias / com », « admin / logistique »). Pour répondre à un message de Lucas, reprends le conv de lireCarnet. Quelqu'un d'autre : son nom complet. Instagram : le pseudo du compte."
+          "description": "msgs : la conversation. WhatsApp : le contact ou le groupe, écrit exactement comme dans le téléphone (lireCarnet donne les noms des conversations). Pour répondre à un message de Lucas, reprends le conv de lireCarnet. Quelqu'un d'autre : son nom complet. Instagram : le pseudo du compte."
         },
         "app": {
           "type": "string",
@@ -78,7 +78,7 @@ const ECRIRE_PROPS = {
             "perso",
             "pro"
           ],
-          "description": "mails : la boîte perso ou la boîte pro (partagée avec Sofia)."
+          "description": "mails : la boîte perso ou la boîte pro (partagée avec son agente)."
         },
         "obj": {
           "type": "string",

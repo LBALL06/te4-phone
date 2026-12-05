@@ -70,9 +70,15 @@ function AtpMain(tab, top) {
 const lvTitle = (t, right) => h("div", { class: "row", style: "padding:2px 16px 8px" }, h("div", { class: "grow", style: "font-size:26px;font-weight:800" }, t), right || null);
 
 /* ---------- À la une (le fil d'actu : tiroir base_actu, montré à son heure de la partie) ---------- */
+let lvActuDernier = null;
 function LvUne(top) {
   const n = now(), k = n.date + " " + n.heure;
-  const a = bget("lv|actu", () => q(sbq().from("base_actu").select("id,quand,type,circuit,titre,chapo,texte,tags").lte("quand", k).order("quand", { ascending: false }).limit(80)));
+  /* tout ce qui va de 3 semaines avant à 8 jours après le jour de la partie, rechargé chaque jour de partie et toutes les 5 minutes ; on montre ce dont l'heure est passée */
+  const de = addDays(n.date, -21), fin = addDays(n.date, 8) + " 23:59", tr = Math.floor(Date.now() / 300000);
+  const frais = bget("lv|actu|" + n.date + "|" + tr, () => q(sbq().from("base_actu").select("id,quand,type,circuit,titre,chapo,texte,tags").gte("quand", de).lte("quand", fin).order("quand", { ascending: false }).limit(400)));
+  if (frais && !frais.erreur) lvActuDernier = frais;
+  const tout = frais || lvActuDernier;
+  const a = !tout || tout.erreur ? tout : tout.filter(x => x.quand <= k).slice(0, 80);
   const sc = h("div", { class: "scroll" });
   if (!a) add(sc, lvLoad());
   else if (a.erreur) add(sc, h("div", { class: "card" }, h("div", { class: "small mute" }, "Rien pour l'instant.")));
