@@ -101,7 +101,7 @@ J.classementWTA = function (lundi, registre, infos, nomsConnus, courbe) {
 // J.preparerWTA joue les jours sautés, puis, pour aujourd'hui, le classement du lundi et les tableaux du premier jour ;
 // J.jouerWTA joue les matchs d'aujourd'hui (avec l'ordre de jeu du site où il est, pour les heures) ; J.finirWTA range tout.
 J.preparerWTA = function (C) {
-  const S = { C, out: { fiches: [], matchs: [], blessures: [], classements: [], registre: [], secours: [], regens: [], retraites: [] }, tabs: Object.assign({}, C.tabsExistants || {}),
+  const S = { C, out: { fiches: [], matchs: [], blessures: [], classements: [], registre: [], secours: [], regens: [], retraites: [], top200: [] }, tabs: Object.assign({}, C.tabsExistants || {}),
     registre: (C.registre || []).slice(), sesTournois: new Set(((C.programme.tournois || {}).partenaire) || []),
     classement: (C.X.classementWTA || []).map(j => ({ nom: j.nom, rang: j.rang, points: j.points, age: j.age, pays: j.pays })) };
   const etat = C.une("wta-etat") || {};
@@ -131,7 +131,8 @@ J.ctxWTA = function (S, c, tab, J0) {
   const C = S.C;
   for (const n of tab.slots || []) if (n && n !== "BYE" && !J0.joueuses[n] && J0.parSlug[J.slug(n)]) J0.joueuses[n] = J0.parSlug[J.slug(n)];
   const surface = /gazon/i.test((c.details || {}).surface || "") ? "gazon" : /terre/i.test((c.details || {}).surface || "") ? "terre" : "dur";
-  return { joueuses: J0.joueuses, surfaces: C.une("wta-surfaces") || {}, surface, partenaire: C.noms.partenaire,
+  // niveaux : la force des joueuses vient de leur niveau caché (11-vivier.js), qui contient déjà le potentiel des jeunes et le déclin
+  return { joueuses: J0.joueuses, surfaces: C.une("wta-surfaces") || {}, surface, partenaire: C.noms.partenaire, niveaux: !!S.V,
     pays: /Paris|Lyon|Metz|Strasbourg|Rouen/i.test(J.villeTournoi(c)) ? "France" : null, regles: C.reglages.regles || null };
 };
 J.progWTA = (c, tab) => tab && tab.finales ? { SF: [J.addDays(tab.au, -1)], F: [tab.au] } : J.programmeDe(Object.assign({ id: c.id, taille: tab.entrants || tab.taille }, c), "WTA");
@@ -221,13 +222,14 @@ J.debutJourWTA = function (S, jour) {
   // le lundi : le classement et la Race (sauf s'il existe déjà dans la base)
   if (new Date(jour + "T12:00:00Z").getUTCDay() === 1 && C.X.dateWTA !== jour) {
     // le circuit secondaire de la semaine écoulée, la regen du mois, puis le classement (11-vivier.js)
-    if (J.secondaireWTA) { J.secondaireWTA(S, jour); const rg = J.nouvelleRegen(S, jour); if (rg) S.out.regens.push(rg); }
+    if (J.secondaireWTA) { J.secondaireWTA(S, jour); S.out.regens.push(...J.nouvelleRegen(S, jour)); }
     const cl = J.classementWTA(jour, S.registre, null, S.classement.map(j => j.nom), S.V && S.V.courbe);
     if (cl.technique.length) {
       S.out.classements.push(...cl.technique, ...cl.race);
       const infos = {}; for (const j of S.classement) infos[j.nom] = j;
       const reg = J.infosRegens ? J.infosRegens(S, jour) : {};
       S.classement = cl.technique.map(l => Object.assign({}, infos[l.nom] || {}, reg[l.nom] || {}, { nom: l.nom, rang: l.rang, points: l.points }));
+      if (J.nouvellesTop200) (S.out.top200 = S.out.top200 || []).push(...J.nouvellesTop200(S, cl.technique));
     }
     if (J.retraitesWTA) S.out.retraites.push(...J.retraitesWTA(S, jour));
   }

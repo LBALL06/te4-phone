@@ -87,7 +87,7 @@ J.match = function (date, ville, tour, A, pa, ma, B, pb, mb, ab = null, stb = fa
   const tb = Math.min(.9, Math.max(.1, .5 + .9 * (ha - hb)));
   // deroule : pour chaque set, les jeux dans l'ordre, [qui sert, qui gagne] (le récit s'appuie dessus ; ça ne change rien au tirage)
   const deroule = [];
-  const res = { A, B, ref, p, ea, eb, sets, abandon: null, stb: false, deroule };
+  const res = { A, B, ref, p, ea, eb, sets, abandon: null, stb: false, deroule, tenues: [ha, hb] };
   const fin = `  [P(${A}) = ${(p * 100).toFixed(0)}% · réf ${ref}]`;
   const sc = (w, x) => sets.map(([a, b, t]) => (w === A ? `${a}-${b}` : `${b}-${a}`) + (t !== null ? `(${t})` : "")).concat(x ? [x] : []).join(", ");
   const finir = (w, l, texte) => Object.assign(res, { vainqueur: w, perdant: l, score: texte, texte: `${w} bat ${l} ${texte}` });

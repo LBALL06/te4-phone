@@ -25,6 +25,14 @@ J.derouleTexte = function (res, court) {
   return L.join("\n");
 };
 
+// les notes du match (12-notes.js), sinon le déroulé jeu par jeu
+J.notesTexte = function (res, court, partenaire) {
+  const n = J.notesMatch ? J.notesMatch(res, { court, partenaire }) : null;
+  if (!n) return J.derouleTexte(res, court);
+  return `LES NOTES DU MATCH (point par point : comment le point s'est terminé → le score du jeu, le service d'abord)\n${n.texte}\n\n${n.stats}`;
+};
+J.CONSIGNE_NOTES = "Ce sont les notes du match, comme celles que l'utilisateur donne pour ses propres matchs : chaque point se passe comme écrit (qui le gagne, comment). Tu les mets en scène (les gestes, la tension, le box, le public), sans changer ni ajouter un point, un jeu ou un fait de match. Les stats de la fin vont dans le tableau de fin de match.";
+
 J.de = n => (/^[aeiouyhàâäéèêëîïôöûüAEIOUYHÀÂÄÉÈÊËÎÏÔÖÛÜ]/.test(String(n || "")) ? "d'" : "de ") + n;
 J.matchCompagne = async function (code, args, rpc) {
   const X0 = await rpc("gpt_atp_contexte", { code, annee: null });
@@ -38,7 +46,7 @@ J.matchCompagne = async function (code, args, rpc) {
     const x = (f.data.matchs || []).find(x => (x.a === P || x.b === P) && x.vainqueur && !x.secours);
     if (x && !args.suivant) {
       const court = {}; for (const n of [x.a, x.b]) court[n] = n.split(" ").slice(-1)[0];
-      return { texte: `Déjà joué aujourd'hui : ${String(x.texte || "").replace(/\s+\[P\(.*$/, "")} (réf ${x.ref || "—"}).\n\n${J.derouleTexte(x, court)}`, deja: true, ref: x.ref, score: x.score, vainqueur: x.vainqueur };
+      return { texte: `Déjà joué aujourd'hui : ${String(x.texte || "").replace(/\s+\[P\(.*$/, "")} (réf ${x.ref || "—"}).\n${J.CONSIGNE_NOTES}\n\n${J.notesTexte(x, court, P)}`, deja: true, ref: x.ref, score: x.score, vainqueur: x.vainqueur };
     }
   }
   // son match : le premier match pas encore joué où elle est, dans les tableaux en cours
@@ -87,11 +95,11 @@ J.matchCompagne = async function (code, args, rpc) {
   const court = {}; for (const n of [P, adv]) court[n] = n.split(" ").slice(-1)[0];
   const L = [
     `${c.titre}, ${J.tourReel(tab, tour)} : ${x.texte.replace(/\s+\[P\(.*$/, "")} (réf ${x.ref}${x.duree ? `, environ ${Math.floor(x.duree / 60)} h ${String(x.duree % 60).padStart(2, "0")}` : ""}${x.court ? `, ${x.court}` : ""}${x.debut ? `, de ${x.debut} à ${x.fin}` : ""}).`,
-    "C'est le vrai score, du premier au dernier point ; le même à chaque appel. Raconte-le avec le déroulé ci-dessous (qui sert, qui prend chaque jeu) : les points s'inventent, jamais les jeux.",
+    "C'est le vrai score, le même à chaque appel. " + J.CONSIGNE_NOTES,
     Object.keys(mods).length ? `Ses modificateurs : ${Object.entries(mods).map(([k, v]) => `${k} ${v > 0 ? "+" : ""}${v}`).join(", ")}.` : "",
     blesses.length ? `Blessure : ${blesses.join(" ; ")}.` : "",
     "",
-    J.derouleTexte(x, court)
+    J.notesTexte(x, court, P)
   ].filter(l => l !== "");
   return { texte: L.join("\n"), ref: x.ref, score: x.score, vainqueur: x.vainqueur };
 };
@@ -119,11 +127,12 @@ J.simulerMatch = async function (code, args, rpc) {
   if (ba && ba[0] === "forfait") return { texte: `${A} déclare forfait (${ba[2] ? ba[2] + " semaine(s) d'arrêt" : "rien de grave"}) : ${B} passe sans jouer.` };
   if (bb && bb[0] === "forfait") return { texte: `${B} déclare forfait (${bb[2] ? bb[2] + " semaine(s) d'arrêt" : "rien de grave"}) : ${A} passe sans jouer.` };
   const res = J.match(date, ville, tour, A, force(A, args.rang_a), ma, B, force(B, args.rang_b), mb, ab, !!args.super_tie_break, J.reglesParDefaut(regles) ? null : regles);
+  res.gene = [[A, ba], [B, bb]].filter(([, x]) => x && x[0] === "gêne").map(([n]) => n);
   res.duree = J.dureeMatch(res);
   const court = {}; for (const n of [A, B]) court[n] = n.split(" ").slice(-1)[0];
   const L = [`${res.texte.replace(/\s+\[P\(.*$/, "")} (réf ${res.ref}, environ ${Math.floor(res.duree / 60)} h ${String(res.duree % 60).padStart(2, "0")}).`,
-    "Le vrai score, le même à chaque appel (même date, même ville, même tour). Les points s'inventent, jamais les jeux.",
+    "Le vrai score, le même à chaque appel (même date, même ville, même tour). " + J.CONSIGNE_NOTES,
     [ia ? "" : `${A} n'est pas au classement : force au rang ${args.rang_a || 150}.`, ib ? "" : `${B} n'est pas au classement : force au rang ${args.rang_b || 150}.`].filter(Boolean).join(" "),
-    "", J.derouleTexte(res, court)].filter(l => l !== "");
+    "", J.notesTexte(res, court, null)].filter(l => l !== "");
   return { texte: L.join("\n"), ref: res.ref, score: res.score, vainqueur: res.vainqueur };
 };

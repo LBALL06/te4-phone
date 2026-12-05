@@ -246,8 +246,9 @@ J.modificateurs = function (nom, ctx) {
   if (j.forme) m.forme = j.forme;
   if (j.fatigue) m.fatigue = j.fatigue;
   if (j.pays && ctx.pays && j.pays === ctx.pays) m.domicile = 10;
-  if (j.age && j.age >= 30) m.declin = J.declin(nom, j.age);
-  if (j.age && j.age <= 23 && j.rangPot) m.potentiel = J.potentiel(nom, j.rangPot, j.points || ["rang", j.rang || 150]);
+  // (avec le niveau caché du serveur, le potentiel et le déclin y sont déjà : pas de bonus en plus)
+  if (!ctx.niveaux && j.age && j.age >= 30) m.declin = J.declin(nom, j.age);
+  if (!ctx.niveaux && j.age && j.age <= 23 && j.rangPot) m.potentiel = J.potentiel(nom, j.rangPot, j.points || ["rang", j.rang || 150]);
   return m;
 };
 J.simulerJour = function (tab, prog, date, ville, ctx) {
@@ -278,6 +279,7 @@ J.unMatchWTA = function (tab, m, date, ville, ctx) {
       const ab = ba && ba[0] === "abandon" ? m.a : bb && bb[0] === "abandon" ? m.b : null;
       res = J.match(date, ville, J.tourReel(tab, m.tour), m.a, ja.points || ["rang", ja.rang || 150], ma, m.b, jb.points || ["rang", jb.rang || 150], mb, ab, false, ctx.regles || null);
       res.blessure = ab === m.a ? ba : ab === m.b ? bb : null;
+      res.gene = [[m.a, ba], [m.b, bb]].filter(([, x]) => x && x[0] === "gêne").map(([n]) => n);
       res.duree = J.dureeMatch(res);
     }
     // qui sort blessée (forfait, abandon, ou gêne qui laisse des semaines d'arrêt)

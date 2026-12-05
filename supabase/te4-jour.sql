@@ -21,10 +21,11 @@ begin
   select jsonb_build_object(
     'jour', jour,
     'dateWTA', dw,
+    'dateATP', da,
     'etat', (select s.data from public.carnet s where s.collection = 'save' and s.id = 'state'),
     'fiches', coalesce((select jsonb_agg(jsonb_build_object('id', f.id, 'type', f.type, 'titre', f.titre, 'texte', f.texte, 'tags', f.tags, 'data', f.data))
         from public.base_fiches f
-        where f.type in ('ue', 'circuit', 'arelire', 'journaliste', 'entourage', 'cercles', 'programme', 'meteo-canon', 'noms', 'a-faire-te4', 'reglages-jour', 'wta-surfaces', 'wta-etat', 'wta-vivier', 'wta-regens-banque', 'reglages-regles')
+        where f.type in ('ue', 'circuit', 'arelire', 'journaliste', 'entourage', 'cercles', 'programme', 'meteo-canon', 'noms', 'a-faire-te4', 'reglages-jour', 'wta-surfaces', 'wta-etat', 'wta-vivier', 'wta-regens-banque', 'wta-potentiels', 'reglages-regles')
            or (f.type = 'tableau' and coalesce(f.data->>'au', '9999') >= (least(jour, coalesce(depuis, jour)) - 2)::text)
            or (f.type = 'journee' and f.id >= 'journee-' || (jour - 400)::text and f.id < 'journee-' || jour::text)
            or (f.type = 'journee' and f.id = 'journee-' || jour::text)
