@@ -3156,7 +3156,19 @@ async function callTool(code, name, args) {
     const body = { code };
     if (args.heure_partie && typeof args.heure_partie === "object") body.heure_partie = args.heure_partie;
     body.elements = Array.isArray(args.elements) ? args.elements : [];
-    return await rpc("gpt_ecrire", body);
+    const r = await rpc("gpt_ecrire", body);
+    // Sans heure_partie, l'horloge du téléphone avance jusqu'au dernier élément écrit, jamais en arrière : des posts écrits
+    // à 15h02 restaient invisibles sur un téléphone resté à 13h09 (6 déc. 2026, retour du premier chat de la 2.0).
+    if (!body.heure_partie && r && r.heure_partie && typeof r.heure_partie === "object") {
+      const k = x => String(x.date || "") + " " + String(x.heure || "").padStart(5, "0");
+      const der = body.elements.filter(e => e && /^\d{4}-\d{2}-\d{2}$/.test(e.date || "") && /^\d{1,2}:\d{2}$/.test(e.heure || ""))
+        .map(e => ({ date: e.date, heure: String(e.heure).padStart(5, "0") })).sort((a, b) => (k(a) < k(b) ? -1 : 1)).pop();
+      if (der && k(der) > k(r.heure_partie)) {
+        const r2 = await rpc("gpt_ecrire", { code, heure_partie: Object.assign({}, r.heure_partie, der), elements: [] });
+        if (r2 && typeof r2 === "object") return Object.assign({}, r, { heure_partie: r2.heure_partie, horloge: "avancée au dernier élément écrit (" + der.date + " " + der.heure + ") ; à la fin de chaque réponse, donne heure_partie" });
+      }
+    }
+    return r;
   }
   if (name === "nouvelleJournee") return await globalThis.__TE4J.nouvelleJournee(code, args, rpc);
   if (name === "regles") return await globalThis.__TE4J.regles(code, args, rpc);
