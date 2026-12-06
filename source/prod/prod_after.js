@@ -337,4 +337,29 @@ function render(opts) {
 function saveScroll() { const top = stack[stack.length - 1]; if (!top) return; const v = scr.lastElementChild, sc = v && v.querySelector(".scroll"); top.scroll = sc ? sc.scrollTop : null; }
 function back() { clearOv(); if (stack.length > 1) { stack.pop(); render(); } else goHome(); }
 
+/* Instagram : les comptes que Lucas suit vraiment (base_comptes, suivi = oui, chargés par monde.js dans __IGSUIVI) comptent
+   comme suivis, en plus de ceux qu'il suit dans le téléphone ; ne plus suivre l'un d'eux se garde dans save/ig « unf »
+   (6 déc. 2026, retour de Lucas : « 0 suivi(e)s alors que je t'avais donné toute la liste »). */
+const igBaseSuivi = u => !!(window.__IGSUIVI && window.__IGSUIVI.has(String(u || "").replace(/^@/, "").toLowerCase()));
+(function () {
+  const f0 = flag, t0 = toggleFlag;
+  flag = function (p, field, key) {
+    if (p === IGD && field === "follows") { const d = docGet(p); if ((d.unf || {})[key]) return false; return !!((d.follows || {})[key]) || igBaseSuivi(key); }
+    return f0(p, field, key);
+  };
+  toggleFlag = function (p, field, key) {
+    if (p === IGD && field === "follows" && igBaseSuivi(key)) {
+      let on; docSet(p, d => { d.unf = d.unf || {}; on = !!d.unf[key]; if (on) delete d.unf[key]; else d.unf[key] = 1; }); return on;
+    }
+    return t0(p, field, key);
+  };
+})();
+function igSuivisN() {
+  const d = docGet(IGD), s = new Set();
+  Object.keys(d.follows || {}).forEach(k => { if (d.follows[k]) s.add(k.toLowerCase()); });
+  if (window.__IGSUIVI) window.__IGSUIVI.forEach(k => s.add(k));
+  Object.keys(d.unf || {}).forEach(k => { if (d.unf[k]) s.delete(k.toLowerCase()); });
+  return s.size;
+}
+
 Carnet.init();

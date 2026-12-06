@@ -64,6 +64,62 @@ function tWeek(t) {
 const tKey = t => t ? t.annee * 100 + tWeek(t) : 0;
 const enCours = (t, n) => !t.champion && t.annee === curYear() && !(t.infos && t.infos.partiel) && (!(t.infos && t.infos.debut) || t.infos.debut <= n.date) && tWeek(t) <= curWeek() && tWeek(t) >= curWeek() - 2;
 const rIdx = r => { const i = ROUND_ORDER.indexOf(r); return i < 0 ? 50 : i; };
+/* Un résultat du jour ne se montre qu'une fois le match fini (6 déc. 2026, retour de Lucas : le narrateur entre les scores
+   de l'ATP dès que Lucas les donne, souvent avant qu'ils soient joués dans le récit). L'heure de fin vient de l'ordre de jeu
+   du serveur : les matchs d'avant sur le même court, l'heure de fin des matchs WTA du serveur, la durée tirée du score
+   (environ 4,6 minutes par jeu). Pas dans l'ordre de jeu du serveur : comme avant. Ses matchs à lui et à elle : comme avant. */
+const lvNorm = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z]/g, "");
+const lvPair = (a, b) => [lvNorm(a), lvNorm(b)].sort().join("|");
+const hmMin = s => { const m = String(s || "").match(/(\d{1,2})[:h](\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+const minHm = x => { const v = ((x % 1440) + 1440) % 1440; return String(Math.floor(v / 60)).padStart(2, "0") + ":" + String(v % 60).padStart(2, "0"); };
+function lvDuree(score, circ) {
+  const sets = String(score || "").split(/[\s,]+/).filter(x => /^\d+[-/]\d+/.test(x));
+  if (!sets.length) return circ === "WTA" ? 100 : 160;
+  let jeux = 0, tb = 0;
+  sets.forEach(s => { const m = s.match(/^(\d+)[-/](\d+)/), a = +m[1], b = +m[2]; jeux += a + b; if (/\(/.test(s) || (a + b === 13 && Math.max(a, b) === 7)) tb++; });
+  return Math.round(jeux * 4.6 + tb * 4 + (sets.length - 1) * 3);
+}
+LV.sch = {};
+function lvSch(date) {
+  const tr = Math.floor(Date.now() / 300000);
+  const v = bget("lv|sch|" + date + "|" + tr, async () => ({
+    f: await q(sbq().from("base_fiches").select("type,data").in("type", ["odj", "resultats-jour"]).eq("data->>date", date)),
+    m: await q(sbq().from("base_matchs").select("joueur_a,joueur_b,vainqueur,score,stats").eq("date", date))
+  }));
+  if (v && !v.erreur) {
+    const res = {}, atp = {}, out = {};
+    v.f.filter(x => x.type === "resultats-jour").forEach(x => (x.data.matchs || []).forEach(m => { res[lvPair(m.a, m.b)] = m; }));
+    v.m.forEach(m => { atp[lvPair(m.joueur_a, m.joueur_b)] = m; });
+    v.f.filter(x => x.type === "odj").forEach(o => (o.data.site || []).forEach(g => {
+      let t = hmMin(g.debut) || 660;
+      const ms = (g.matchs || []).slice(); if (g.nuit) ms.push(Object.assign({ nuit: true }, g.nuit));
+      ms.forEach(m => {
+        const k = lvPair(m.a, m.b), r = res[k], a = atp[k];
+        let deb = Math.max(t, hmMin(m.pasAvant) || 0);
+        if (r && hmMin(r.debut) != null) deb = hmMin(r.debut);
+        let fin = r && hmMin(r.fin) != null ? hmMin(r.fin) : deb + lvDuree(a ? a.score : r && r.score, m.circuit);
+        if (a && a.stats && hmMin(a.stats.fin) != null) fin = hmMin(a.stats.fin);
+        while (fin < deb) fin += 1440;
+        out[k] = { deb, fin, r: r || (a ? { vainqueur: a.vainqueur, score: a.score } : null) };
+        t = fin + 20;
+      });
+    }));
+    LV.sch[date] = out;
+  }
+  return LV.sch[date] || null;
+}
+/* les minutes de la partie, comptées depuis minuit du jour d */
+const lvNowMin = d => { const n = now(); return (n.date === d ? 0 : n.date > d ? 1440 * Math.round((parseD(n.date) - parseD(d)) / 86400000) : -1440) + (hmMin(n.heure) || 0); };
+function lvVu(m) {
+  if (!m || !m.date || isUs(m.joueur_a) || isUs(m.joueur_b)) return true;
+  const n = now();
+  if (m.date > n.date) return false;
+  if (m.date < addDays(n.date, -1)) return true;
+  const s = lvSch(m.date);
+  if (!s) return m.date < n.date;
+  const x = s[lvPair(m.joueur_a, m.joueur_b)];
+  return !x || x.fin <= lvNowMin(m.date);
+}
 const lvLoad = () => h("div", { class: "mute small", style: "padding:30px;text-align:center" }, "Loading…");
 const lvErr = v => h("div", { class: "card" }, h("div", { class: "small", style: "color:#ff6b6b" }, "Couldn't load data: " + (v && v.erreur)));
 const curYear = () => Number(now().date.slice(0, 4));
@@ -158,7 +214,7 @@ function LvOrdres(n) {
   if (fs && !fs.erreur) LV.odjDernier = fs;
   const tout = (fs && !fs.erreur ? fs : LV.odjDernier) || [];
   const res = {}; tout.filter(f => f.type === "resultats-jour").forEach(f => (f.data.matchs || []).forEach(m => { res[(m.a || "") + "|" + (m.b || "")] = m; res[(m.b || "") + "|" + (m.a || "")] = m; }));
-  const out = [];
+  const out = [], sch = lvSch(n.date) || {}, nm = lvNowMin(n.date);
   for (const d of [n.date, demain]) {
     const o = tout.find(f => f.type === "odj" && f.data && f.data.date === d && f.data.site);
     if (!o || (o.data.publie && o.data.publie > k)) continue;
@@ -169,7 +225,9 @@ function LvOrdres(n) {
       if (!ms.length) continue;
       add(card, h("div", { class: "tiny", style: "color:#c6f432;font-weight:700;padding:6px 14px 4px;text-transform:uppercase;letter-spacing:.04em" }, courtEN(g.court)));
       ms.forEach((m, i) => {
-        const r = d === n.date ? res[m.a + "|" + m.b] : null, fini = r && r.fin && (n.date + " " + r.fin) <= k && r.vainqueur, enCoursM = r && r.debut && !fini && (n.date + " " + r.debut) <= k;
+        /* aujourd'hui : l'heure de début et de fin de chaque match (WTA du serveur, ATP du jeu entré par le narrateur), voir lvSch */
+        const x = d === n.date ? sch[lvPair(m.a, m.b)] : null, r = x && x.r && x.r.vainqueur ? x.r : null;
+        const fini = !!(r && x.fin <= nm), enCoursM = !!(x && !fini && x.deb <= nm && (r || res[m.a + "|" + m.b]));
         const quand = m.nuit ? "Night session, not before " + m.pasAvant : i === 0 ? "Starts at " + (m.pasAvant || g.debut) : m.pasAvant ? "Not before " + m.pasAvant : "Followed by";
         const me = isUs(m.a) || isUs(m.b);
         add(card, h("div", { class: "mt", style: "margin:0 10px 8px;background:#0f1e33;" + (me ? "box-shadow:inset 3px 0 0 #c6f432" : "") },
@@ -183,8 +241,16 @@ function LvOrdres(n) {
   if (!out.length) out.push(h("div", { class: "tiny", style: "color:#8aa0bd;padding:6px 16px 20px" }, "Order of play: not released yet."));
   return out;
 }
+/* les matchs d'un tournoi en cours : relus toutes les 5 minutes (le narrateur en ajoute), montrés une fois finis (lvVu) */
+const lvMatchsT = (id, live) => {
+  const k = "lv|tm|" + id + (live ? "|" + Math.floor(Date.now() / 300000) : "");
+  const v = bget(k, () => q(sbq().from("base_matchs").select("*").eq("tournoi_id", id).order("ordre").limit(1000)));
+  if (v && !v.erreur) LV["tm" + id] = v;
+  const x = v || LV["tm" + id] || null;
+  return x && !x.erreur ? x.filter(lvVu) : x;
+};
 function LvLastRound(t) {
-  const ms = bget("lv|tm|" + t.id, () => q(sbq().from("base_matchs").select("*").eq("tournoi_id", t.id).order("ordre").limit(1000)));
+  const ms = lvMatchsT(t.id, true);
   const card = h("div", { class: "card", style: "padding:10px 0 4px" });
   add(card, h("button", { class: "row", style: "width:100%;padding:0 14px 8px;text-align:left", onclick: () => go(LvTourn, t.id) },
     h("span", { class: "pill live", style: "margin-right:8px" }, "LIVE"), h("div", { class: "grow" }, h("div", { style: "font-weight:700" }, tNom(t.nom)), h("div", { class: "tiny", style: "color:#8aa0bd" }, t.circuit + " · " + catEN(t.categorie) + (t.surface ? " · " + surfEN(t.surface) : ""))), h("span", { class: "chev" }, "›")));
@@ -299,7 +365,7 @@ function LvTournois(top) {
 function LvTourn(id, top) {
   top.static = false;
   const ix = lvIdx(), t = ix && ix.tById[id];
-  const ms = bget("lv|tm|" + id, () => q(sbq().from("base_matchs").select("*").eq("tournoi_id", id).order("ordre").limit(1000)));
+  const ms = lvMatchsT(id, !!(t && !t.champion && t.annee === curYear()));
   const wrap = h("div");
   const view = h("div", { class: "view atp" }, h("div", { class: "top" }), navbar("", { color: "#c6f432" }));
   if (!ix) { add(view, h("div", { class: "scroll" }, lvLoad())); return view; }
@@ -363,10 +429,10 @@ function LvJoueurs(top) {
 function lvMatchsDe(j) {
   const names = [j.nom, j.abrege].filter(Boolean);
   const ors = names.flatMap(n => [`joueur_a.eq.${n}`, `joueur_b.eq.${n}`]).join(",");
-  const ms = bget("lv|jm|" + j.id, () => qall(() => sbq().from("base_matchs").select("id,tournoi_id,tour,ordre,joueur_a,joueur_b,vainqueur,score,source,doute,stats").or(ors).order("id")));
+  const ms = bget("lv|jm|" + j.id, () => qall(() => sbq().from("base_matchs").select("id,tournoi_id,tour,ordre,date,joueur_a,joueur_b,vainqueur,score,source,doute,stats").or(ors).order("id")));
   if (!ms || ms.erreur) return ms;
   const ix = LV.idx;
-  return ms.map(m => Object.assign({ t: ix && ix.tById[m.tournoi_id], gagne: names.includes(m.vainqueur) }, m))
+  return ms.filter(lvVu).map(m => Object.assign({ t: ix && ix.tById[m.tournoi_id], gagne: names.includes(m.vainqueur) }, m))
     .sort((a, b) => tKey(b.t) - tKey(a.t) || rIdx(b.tour) - rIdx(a.tour));
 }
 const spark = (pts, w, hh) => {

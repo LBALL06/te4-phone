@@ -243,7 +243,7 @@ function igProfileView(a) {
   const saved = me ? allPosts().filter(p => flag(IGD, "saved", pkey(p))) : [];
   const list = ptab === "grid" ? posts : ptab === "tagged" ? (me ? D.ig.me.tagged.map(t => ({ img: t.img, key: null, u: t.cap })) : []) : ptab === "reels" ? posts.filter(p => p.reel) : ptab === "saved" ? saved : [];
   const pt = (k, ic) => h("button", { class: ptab === k ? "on" : "", onclick: () => { top.ptab = k; saveScroll(); render({ noanim: true }); } }, svg(ic));
-  const follows = Object.keys((docGet(IGD).follows) || {}).length;
+  const follows = typeof igSuivisN === "function" ? igSuivisN() : Object.keys((docGet(IGD).follows) || {}).length;
   const isF = !me && flag(IGD, "follows", a.u);
   const bio = me ? igMe().bio : A.kind === "athlete" ? [flagOf(A.c), A.tour ? A.tour + " · n°" + A.r : ""].filter(Boolean).join("  ") : MEDIA_B[a.u] || "";
   const cat = me ? "" : A.kind === "athlete" ? "Athlète" : A.kind === "media" ? (a.u === "niketennis" ? "Marque" : "Média/actualités") : "";
@@ -437,11 +437,12 @@ function XMain(tab, top) {
         else content = [h("div", { class: "mute", style: "padding:40px 24px;text-align:center" }, "Rien en divertissement pour l'instant dans ta partie (le Festival de Cannes s'est fini le 22 mai).")];
         box.replaceChildren(tabs, ...content); return;
       }
-      const words = s.split(/\s+/);
-      const res = xAll().filter(t => words.every(w => (t.nom + " " + t.h + " " + t.txt).toLowerCase().includes(w)));
+      const nz = x => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/#/g, "");
+      const words = nz(s).split(/\s+/).filter(Boolean);
+      const res = xAll().filter(t => words.every(w => nz(t.nom + " " + t.h + " " + t.txt).includes(w)));
       const accs = [...new Set(xAll().map(t => t.h))].filter(hh => words.every(w => (hh + " " + (xAll().find(t => t.h === hh) || {}).nom).toLowerCase().includes(w)));
       box.replaceChildren(...accs.slice(0, 3).map(hh => { const t = xAll().find(x => x.h === hh); return h("div", { class: "tw", onclick: () => go(XAccount, hh) }, xAv(hh, 40), h("div", { class: "grow" }, h("b", null, t.nom), h("div", { class: "h" }, "@" + hh))); }), ...res.map(t => tweetEl(t)),
-        res.length ? null : h("div", { class: "mute small", style: "padding:30px 20px;text-align:center" }, "Aucun post dans la démo pour « " + q.value + " »."));
+        res.length ? null : h("div", { class: "mute small", style: "padding:30px 20px;text-align:center" }, "Aucun résultat pour « " + q.value + " »."));
     };
     v.append(h("div", { class: "xtop", style: "padding-bottom:6px" }, h("div", { class: "row", style: "padding:2px 14px;gap:10px" }, meAv, h("div", { class: "search grow", style: "margin:0;border-radius:20px" }, svg("search"), q), q.value ? h("button", { onclick: () => { q.value = ""; top.q = ""; fill(); } }, "✕") : h("button", { onclick: () => openApp("reglages") }, svg("gear")))), h("div", { class: "scroll" }, box)); fill(); top.static = true;
   } else if (tab === "notifs") {

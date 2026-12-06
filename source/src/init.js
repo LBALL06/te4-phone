@@ -1,11 +1,15 @@
 
 let seen = null;
+/* les messages déjà annoncés par une bannière, gardés d'un lancement à l'autre : au démarrage, le carnet arrive après la
+   première lecture, et la bannière du dernier message revenait à chaque ouverture, même lu (6 déc. 2026, retour de Lucas) */
+const ANNONCES = (() => { try { return new Set(JSON.parse(localStorage.getItem("te4p-annonces") || "[]")); } catch (e) { return new Set(); } })();
 function checkNew() {
   const vis = allMsgs().filter(visible);
   if (!seen) { seen = new Set(vis.map(m => m.id)); return; }
   const fresh = vis.filter(m => !seen.has(m.id));
   fresh.forEach(m => seen.add(m.id));
-  const inc = fresh.filter(m => m.de !== "Lucas" && notifOK(m)).sort(byK);
+  const inc = fresh.filter(m => m.de !== "Lucas" && notifOK(m) && isUnread(m) && !ANNONCES.has(m.id)).sort(byK);
+  if (inc.length) { inc.forEach(m => ANNONCES.add(m.id)); try { localStorage.setItem("te4p-annonces", JSON.stringify([...ANNONCES].slice(-400))); } catch (e) {} }
   const top = stack[stack.length - 1];
   const last = inc.filter(m => !(top && (top.view === WaChat || top.view === IgThread) && top.arg === m.conv)).pop();
   if (last && !LS.get("focus", false) && !S.off) notifyMsg(last);

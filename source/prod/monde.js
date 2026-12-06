@@ -44,6 +44,11 @@ async function mondeCharge() {
     MONDE.tend = out.filter(p => p.plateforme === "tendance");
     const { data: fa } = await Carnet.client().from("base_fiches").select("data").eq("id", "abonnes").maybeSingle();
     MONDE.ab = (fa && fa.data) || null;
+    /* les comptes Instagram que Lucas suit vraiment (base_comptes, suivi) : ses « suivi(e)s » (voir prod_after.js) */
+    if (!window.__IGSUIVI) {
+      const { data: sv } = await Carnet.client().from("base_comptes").select("handle").eq("plateforme", "instagram").eq("suivi", true).limit(2000);
+      if (sv) window.__IGSUIVI = new Set(sv.map(r => String(r.handle || "").replace(/^@/, "").toLowerCase()).filter(Boolean));
+    }
     MONDE.ok = true; MONDE.at = Date.now(); MONDE.win = [de, a];
     refresh();
   } catch (e) { console.error("monde", e); }
@@ -122,12 +127,18 @@ function mondeSync() {
   /* les tendances : celles des dernières 24 heures de la partie (48 h s'il y en a moins de 6 ; base et narrateur), sinon celles de la démo */
   const k1 = kD(addDays(now().date, -1) + " " + now().heure);
   const trAll = MONDE.tend.concat(nar.filter(p => p.plateforme === "tendance")), k2 = kD(addDays(now().date, -2) + " " + now().heure);
-  let trW = trAll.filter(p => kD(p.quand) <= k && kD(p.quand) >= k1);
-  if (trW.length < 6) trW = trAll.filter(p => kD(p.quand) <= k && kD(p.quand) >= k2); /* trop peu sur 24 h : on prend 48 h */
+  /* une tendance n'apparaît qu'avec ses posts : si des posts en parlent mais qu'aucun n'est encore visible, elle attend le premier
+     (6 déc. 2026, retour de Lucas : « Spurs » en tendance à 8h, ses posts à 19h45) */
+  const tousX = MONDE.x.concat(narX), nrm = trNorm;
+  const prete = p => { const w = nrm(p.texte).split(/\s+/).filter(Boolean); if (!w.length) return true; const lies = tousX.filter(t => { const z = t._n || (t._n = nrm(t.nom + " " + t.h + " " + t.txt)); return w.every(x => z.includes(x)); }); return !lies.length || lies.some(t => kD(t.d) <= k); };
+  let trW = trAll.filter(p => kD(p.quand) <= k && kD(p.quand) >= k1 && prete(p));
+  if (trW.length < 6) trW = trAll.filter(p => kD(p.quand) <= k && kD(p.quand) >= k2 && prete(p)); /* trop peu sur 24 h : on prend 48 h */
   const tr = trW.sort((a, b) => ((b.stats && b.stats.posts) || 0) - ((a.stats && a.stats.posts) || 0));
   D.x.trends = tr.length ? tr.map(p => [p.texte, (p.sujet || "Sport") + " · Tendance", (p.stats && p.stats.posts_txt) || fmtN((p.stats && p.stats.posts) || 0)]) : B.trends;
   if (MONDE.ok && MONDE.win && (now().date < addDays(MONDE.win[0], 7) || now().date > addDays(MONDE.win[1], -2)) && Date.now() - MONDE.at > 20000) mondeCharge();
 }
+/* pour comparer des textes : sans accents, sans #, en minuscules */
+function trNorm(x) { return String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/#/g, ""); }
 /* les profils et la recherche voient aussi les posts sortis de « Pour vous » */
 function xAll() { return D.x.feed.concat(MONDE.vieux || [], D.x.news); }
 
