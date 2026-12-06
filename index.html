@@ -3500,8 +3500,11 @@ function LvTournois(top) {
   items.sort((a, b) => a.s - b.s || a.tour.localeCompare(b.tour));
   let lastW = null;
   if (!items.length) add(sc, h("div", { class: "card" }, h("div", { class: "small mute" }, "Nothing for " + y + " yet.")));
+  /* où ouvrir la liste : la semaine en cours, sinon la dernière semaine déjà commencée (un Grand Chelem commence la semaine d'avant) */
+  const passees = y === curYear() ? items.filter(i => i.s <= cw).map(i => i.s) : [];
+  const ancre = passees.length ? Math.max(...passees) : null;
   items.forEach(it => {
-    if (it.s !== lastW) { lastW = it.s; const isCur = y === curYear() && it.s === cw; add(sc, h("div", { class: "wkh" + (isCur ? " cur" : ""), id: isCur && !sc.querySelector("#curw") ? "curw" : null }, "Week " + it.s + (isCur ? " · this week" : ""))); }
+    if (it.s !== lastW) { lastW = it.s; const isCur = y === curYear() && it.s === cw; add(sc, h("div", { class: "wkh" + (isCur ? " cur" : ""), id: it.s === ancre && !sc.querySelector("#curw") ? "curw" : null }, "Week " + it.s + (isCur ? " · this week" : ""))); }
     if (it.base) {
       const t = it.base, live = enCours(t, n);
       const me = t.champion === ME || t.champion === PARTENAIRE;
@@ -3516,7 +3519,7 @@ function LvTournois(top) {
     }
   });
   add(sc, h("div", { style: "height:20px" }));
-  top.after = () => { const c = sc.querySelector("#curw"); if (c && top.scroll == null) sc.scrollTop = c.offsetTop - 60; };
+  top.after = () => { const c = sc.querySelector("#curw"); if (c && top.scroll == null) sc.scrollTop = Math.max(0, sc.scrollTop + c.getBoundingClientRect().top - sc.getBoundingClientRect().top - 4); };
   return [lvTitle("Tournaments"), ys, cs, sc];
 }
 
