@@ -183,7 +183,7 @@ J.nouvelleJournee = async function (code, args, rpc) {
   // les nouvelles du circuit apparaissent dans le téléphone, dans la journée
   b.journee.circuit.forEach((e, k) => {
     const h = 9 + Math.floor(J.h01(`TE4-ACTU|${date}|${k}`) * 11), mi = Math.floor(J.h01(`TE4-ACTU-M|${date}|${k}`) * 60);
-    actuOut.push({ id: `srv-${date}-${k}`, quand: `${date} ${String(h).padStart(2, "0")}:${String(mi).padStart(2, "0")}`, type: "info", circuit: e.circuit || null, titre: e.titre, chapo: null, texte: "", tags: ["circuit", e.type] });
+    actuOut.push({ id: `srv-${date}-${k}`, quand: `${date} ${String(h).padStart(2, "0")}:${String(mi).padStart(2, "0")}`, type: "info", circuit: e.circuit || null, titre: e.titre_en || e.titre, chapo: null, texte: "", tags: ["circuit", e.type] });
   });
   fichesOut.push({ id: "journee-" + date, type: "journee", titre: "Journée du " + date, data: Object.assign({}, b.journee, { brief: b.texte, blessures }) });
   // une seule ligne par id (après des jours sautés, la même fiche peut revenir : la dernière compte)

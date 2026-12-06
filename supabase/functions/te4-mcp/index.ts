@@ -6,7 +6,7 @@ const SB_URL = "https://efgurlraktzabrtfufbf.supabase.co";
 const SB_KEY = "sb_publishable_ReK4lBtvxCYPAus859xbnQ_BOYQ3vmX";
 const VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
-const INSTRUCTIONS = "Le téléphone de Lucas dans sa partie. Au début de CHAQUE réponse, appelle lireCarnet : l'heure de la partie et ce que Lucas a fait sur son téléphone depuis ta dernière lecture ; traite-le comme s'il l'avait fait dans le récit. Ce que Lucas reçoit (messages WhatsApp ou Instagram, mails, évènements) s'envoie avec ecrireCarnet, pas en entier dans le récit : le récit dit seulement qui lui écrit. À la fin de chaque réponse, ecrireCarnet avec heure_partie, l'heure où tu t'arrêtes. La date et l'heure d'un élément ne dépassent jamais heure_partie. N'écris jamais de message de la part de Lucas.";
+const INSTRUCTIONS = "Le téléphone de Lucas dans sa partie. Au début de CHAQUE réponse, appelle lireCarnet : l'heure de la partie et ce que Lucas a fait sur son téléphone depuis ta dernière lecture ; traite-le comme s'il l'avait fait dans le récit. Ce que Lucas reçoit (messages WhatsApp ou Instagram, mails, évènements) s'envoie avec ecrireCarnet, pas en entier dans le récit : le récit dit seulement qui lui écrit. À la fin de chaque réponse, ecrireCarnet avec heure_partie, l'heure où tu t'arrêtes. La date et l'heure d'un élément ne dépassent jamais heure_partie. N'écris jamais de message de la part de Lucas. Les articles d'« À la une » d'ATP·WTA Live (en anglais, sur tout le circuit) s'écrivent aussi avec ecrireCarnet, type article.";
 
 const ECRIRE_PROPS = {
   "heure_partie": {
@@ -48,9 +48,10 @@ const ECRIRE_PROPS = {
             "msgs",
             "mails",
             "events",
-            "monde"
+            "monde",
+            "article"
           ],
-          "description": "msgs = message WhatsApp ou Instagram ; mails = mail ; events = évènement du calendrier ; monde = un post X ou Instagram de quelqu'un d'autre, une réponse à Lucas, ou une tendance X."
+          "description": "msgs = message WhatsApp ou Instagram ; mails = mail ; events = évènement du calendrier ; monde = un post X ou Instagram de quelqu'un d'autre, une réponse à Lucas, ou une tendance X ; article = un article d'« À la une » (ATP·WTA Live), en anglais, sur tout le circuit (avant le premier article de la journée : outil regles, « article À la une »)."
         },
         "conv": {
           "type": "string",
@@ -70,7 +71,7 @@ const ECRIRE_PROPS = {
         },
         "texte": {
           "type": "string",
-          "description": "msgs : le message tel que la personne l'écrit (sa langue, son ton, ses emojis). monde : le post, la réponse ou la tendance, tels que le compte les écrit."
+          "description": "msgs : le message tel que la personne l'écrit (sa langue, son ton, ses emojis). monde : le post, la réponse ou la tendance, tels que le compte les écrit. article : le corps de l'article en anglais, les paragraphes séparés par une ligne vide (350 à 900 mots selon le genre ; une brève, 60 à 300)."
         },
         "bal": {
           "type": "string",
@@ -134,13 +135,50 @@ const ECRIRE_PROPS = {
           "type": "string",
           "description": "monde : pour répondre à Lucas, « me|<id> » (son tweet, sa réponse ou son post Insta, l'id vient de lireCarnet) ou « c|<id> » (son commentaire Insta). Pour écrire sous la réponse ou le commentaire de quelqu'un d'autre, reprends le replyTo de Lucas (replyH / replyU et replyTxt disent à qui et à quoi il répond). Sans reponse_a, c'est un post dans le fil."
         },
+        "titre": {
+          "type": "string",
+          "description": "article : le titre, en anglais, au présent, court (« Sabalenka edges Tauson to reach Roland Garros final »)."
+        },
+        "chapo": {
+          "type": "string",
+          "description": "article : la ligne de chapô sous le titre (ATP ; facultatif pour la WTA)."
+        },
+        "genre": {
+          "type": "string",
+          "enum": [
+            "match-report",
+            "match-reaction",
+            "preview",
+            "rankings",
+            "draw",
+            "news",
+            "feature"
+          ],
+          "description": "article : match-report (ATP), match-reaction (WTA), preview, rankings (le lundi), draw (au tirage), news (brève, annonce), feature (portrait, « Did you know? »)."
+        },
+        "circuit": {
+          "type": "string",
+          "enum": [
+            "ATP",
+            "WTA"
+          ],
+          "description": "article : ATP ou WTA (celui qui publie)."
+        },
+        "surtitre": {
+          "type": "string",
+          "description": "article : le petit mot au-dessus du titre (« Match Reaction », « Rankings Watch », « Preview »), facultatif."
+        },
+        "auteur": {
+          "type": "string",
+          "description": "article : « ATP Staff » ou « WTA Staff » (jamais un vrai journaliste)."
+        },
         "date": {
           "type": "string",
-          "description": "msgs, mails et monde : la date d'arrivée, AAAA-MM-JJ, jamais après heure_partie."
+          "description": "msgs, mails, monde et article : la date d'arrivée, AAAA-MM-JJ, jamais après heure_partie."
         },
         "heure": {
           "type": "string",
-          "description": "msgs, mails et monde : l'heure d'arrivée, HH:MM, jamais après heure_partie."
+          "description": "msgs, mails, monde et article : l'heure d'arrivée, HH:MM, jamais après heure_partie."
         }
       }
     }
@@ -867,7 +905,11 @@ J.salleDePresse = function (C, ctx) {
 
 // ---------- la vie du circuit (hors UE) ----------
 J.SUJETS_DEBAT = ["le calendrier trop chargé", "le partage des revenus des Grands Chelems", "l'arbitrage électronique", "la chaleur et les horaires", "les balles qui changent d'un tournoi à l'autre", "les exhibitions de l'Arabie saoudite", "les sessions de nuit", "le temps entre les points", "les tournois obligatoires", "les courts qui se ressemblent tous"];
+J.SUJETS_DEBAT_EN = ["the overloaded calendar", "how Grand Slam revenue is shared", "electronic line calling", "heat and scheduling", "balls that change from one event to the next", "Saudi Arabia's exhibitions", "night sessions", "the time between points", "mandatory tournaments", "courts that all play the same"];
 J.SUJETS_EXHIB = ["une exhibition à Riyad, organisée par l'Arabie saoudite", "une exhibition de fin d'année en Asie", "une exhibition caritative à New York", "un tournoi par équipes de décembre", "une exhibition sur gazon avant Wimbledon", "une exhibition en Amérique du Sud"];
+J.SUJETS_EXHIB_EN = ["an exhibition in Riyadh, organised by Saudi Arabia", "a year-end exhibition in Asia", "a charity exhibition in New York", "a December team event", "a grass-court exhibition before Wimbledon", "an exhibition in South America"];
+// les titres en anglais : pour « À la une » d'ATP·WTA Live (l'appli est en anglais)
+J.VIE_PUBLIQUE_EN = { "annonce ses fiançailles": w => w ? "announces her engagement" : "announces his engagement", "s'est mariée": () => "gets married", "s'est marié": () => "gets married", "annonce une grossesse": () => "announces she is expecting a baby", "annonce qu'il va être papa": () => "announces he is going to be a father" };
 J.VIE_PUBLIQUE = ["annonce ses fiançailles", "s'est mariée", "s'est marié", "annonce qu'il va être papa", "annonce une grossesse"];
 J.vieDuCircuit = function (C) {
   const banque = (C.circuitBanque || []).filter(c => c.rythme);
@@ -885,24 +927,24 @@ J.vieDuCircuit = function (C) {
     const pick = (lst, f) => { const l = lst.filter(f).filter(j => !deja.has(j.nom)); return l.length ? r.choice(l) : null; };
     let ev = null, top = j => j.rang <= 30, top100 = j => j.rang <= 100;
     switch (c.theme) {
-      case "forfait": { const j = pick(wta, top); if (j) ev = { sujet: j.nom, circuit: "WTA", titre: `${j.nom} déclare forfait pour son prochain tournoi`, effet: "forfait" }; break; }
-      case "pause": { const j = pick(wta, top100); if (j) ev = { sujet: j.nom, circuit: "WTA", titre: `${j.nom} annonce une pause de plusieurs mois`, effet: "pause", semaines: r.choice([6, 8, 10, 12, 16]) }; break; }
-      case "retour": { const abs = (C.circuitHistorique || []).filter(h => h.effet === "pause" && J.joursEntre(h.date, C.date) >= 7 * (h.semaines || 8)).map(h => h.sujet).filter(n => !deja.has(n)); if (abs.length) { const n = r.choice(abs); ev = { sujet: n, circuit: "WTA", titre: `${n} annonce son retour sur le circuit`, effet: "retour" }; } break; }
-      case "retraite": { const j = pick(wta, x => x.age >= 32 && x.rang <= 150); if (j) ev = { sujet: j.nom, circuit: "WTA", titre: `${j.nom} annonce que ${C.date.slice(0, 4)} sera sa dernière saison`, effet: "retraite" }; break; }
-      case "entraineur": { const j = pick(r.random() < 0.5 ? wta : atp, top); if (j) ev = { sujet: j.nom, titre: `${j.nom} se sépare de son entraîneur` }; break; }
-      case "vie-publique": { const j = pick(r.random() < 0.5 ? wta : atp, j2 => j2.rang <= 60); if (j) { const w = wta.includes(j); const v = w ? r.choice(["annonce ses fiançailles", "s'est mariée", "annonce une grossesse"]) : r.choice(["annonce ses fiançailles", "s'est marié", "annonce qu'il va être papa"]); ev = { sujet: j.nom, titre: `${j.nom} ${v}`, effet: v === "annonce une grossesse" ? "pause" : null, semaines: v === "annonce une grossesse" ? 52 : undefined }; } break; }
-      case "incident": { const enLice = (C.siteEnLice || []).filter(x => !exclus.has(x)); if (enLice.length) { const n = r.choice(enLice); ev = { sujet: n, titre: `Incident pendant le match de ${n}`, note: "avec l'arbitre, le public ou une poignée de main ; jamais ses propres matchs (le jeu)" }; } break; }
-      case "tension": { const a = pick(atp.concat(wta), top), b = a && pick((atp.includes(a) ? atp : wta).filter(x => x.nom !== a.nom), top); if (a && b) ev = { sujet: a.nom, titre: `${a.nom} et ${b.nom} se répondent par médias interposés`, lien: { a: a.nom, b: b.nom, ecart: -(4 + r.randrange(0, 5)), pourquoi: (wta.includes(a) ? "elles" : "ils") + " se sont répondu par médias interposés" } }; break; }
+      case "forfait": { const j = pick(wta, top); if (j) ev = { sujet: j.nom, circuit: "WTA", titre: `${j.nom} déclare forfait pour son prochain tournoi`, titre_en: `${j.nom} withdraws from her next tournament`, effet: "forfait" }; break; }
+      case "pause": { const j = pick(wta, top100); if (j) ev = { sujet: j.nom, circuit: "WTA", titre: `${j.nom} annonce une pause de plusieurs mois`, titre_en: `${j.nom} announces a break from the tour`, effet: "pause", semaines: r.choice([6, 8, 10, 12, 16]) }; break; }
+      case "retour": { const abs = (C.circuitHistorique || []).filter(h => h.effet === "pause" && J.joursEntre(h.date, C.date) >= 7 * (h.semaines || 8)).map(h => h.sujet).filter(n => !deja.has(n)); if (abs.length) { const n = r.choice(abs); ev = { sujet: n, circuit: "WTA", titre: `${n} annonce son retour sur le circuit`, titre_en: `${n} announces her return to the tour`, effet: "retour" }; } break; }
+      case "retraite": { const j = pick(wta, x => x.age >= 32 && x.rang <= 150); if (j) ev = { sujet: j.nom, circuit: "WTA", titre: `${j.nom} annonce que ${C.date.slice(0, 4)} sera sa dernière saison`, titre_en: `${j.nom} announces ${C.date.slice(0, 4)} will be her final season`, effet: "retraite" }; break; }
+      case "entraineur": { const j = pick(r.random() < 0.5 ? wta : atp, top); if (j) ev = { sujet: j.nom, titre: `${j.nom} se sépare de son entraîneur`, titre_en: `${j.nom} splits with ${wta.includes(j) ? "her" : "his"} coach` }; break; }
+      case "vie-publique": { const j = pick(r.random() < 0.5 ? wta : atp, j2 => j2.rang <= 60); if (j) { const w = wta.includes(j); const v = w ? r.choice(["annonce ses fiançailles", "s'est mariée", "annonce une grossesse"]) : r.choice(["annonce ses fiançailles", "s'est marié", "annonce qu'il va être papa"]); ev = { sujet: j.nom, titre: `${j.nom} ${v}`, titre_en: `${j.nom} ${J.VIE_PUBLIQUE_EN[v](w)}`, effet: v === "annonce une grossesse" ? "pause" : null, semaines: v === "annonce une grossesse" ? 52 : undefined }; } break; }
+      case "incident": { const enLice = (C.siteEnLice || []).filter(x => !exclus.has(x)); if (enLice.length) { const n = r.choice(enLice); ev = { sujet: n, titre: `Incident pendant le match de ${n}`, titre_en: `Flashpoint in ${n}'s match`, note: "avec l'arbitre, le public ou une poignée de main ; jamais ses propres matchs (le jeu)" }; } break; }
+      case "tension": { const a = pick(atp.concat(wta), top), b = a && pick((atp.includes(a) ? atp : wta).filter(x => x.nom !== a.nom), top); if (a && b) ev = { sujet: a.nom, titre: `${a.nom} et ${b.nom} se répondent par médias interposés`, titre_en: `${a.nom} and ${b.nom} trade barbs in the media`, lien: { a: a.nom, b: b.nom, ecart: -(4 + r.randrange(0, 5)), pourquoi: (wta.includes(a) ? "elles" : "ils") + " se sont répondu par médias interposés" } }; break; }
       case "amitie": {
         // deux joueurs (ou deux joueuses) qui se rapprochent : souvent du même pays
         const lst = r.random() < 0.5 ? atp : wta, a = pick(lst, j2 => j2.rang <= 80);
         if (a) { const meme = lst.filter(x => x.nom !== a.nom && x.rang <= 120 && a.pays && x.pays === a.pays && !deja.has(x.nom)); const b = meme.length && r.random() < 0.6 ? r.choice(meme) : pick(lst.filter(x => x.nom !== a.nom), j2 => j2.rang <= 120);
           if (b) { const k = r.choice(["entrainement", "double", "soiree"]); const t = { entrainement: `${a.nom} et ${b.nom} s'entraînent ensemble cette semaine`, double: `${a.nom} et ${b.nom} font équipe en double`, soiree: `${a.nom} et ${b.nom}, de plus en plus proches en dehors du court` }[k];
-            ev = { sujet: a.nom, titre: t, lien: { a: a.nom, b: b.nom, ecart: 3 + r.randrange(0, 4), pourquoi: (lst === wta ? { entrainement: "elles se sont entraînées ensemble", double: "elles ont fait équipe en double", soiree: "elles se sont rapprochées en dehors du court" } : { entrainement: "ils se sont entraînés ensemble", double: "ils ont fait équipe en double", soiree: "ils se sont rapprochés en dehors du court" })[k] } }; } }
+            ev = { sujet: a.nom, titre: t, titre_en: { entrainement: `${a.nom} and ${b.nom} train together this week`, double: `${a.nom} and ${b.nom} team up in doubles`, soiree: `${a.nom} and ${b.nom} growing close off the court` }[k], lien: { a: a.nom, b: b.nom, ecart: 3 + r.randrange(0, 4), pourquoi: (lst === wta ? { entrainement: "elles se sont entraînées ensemble", double: "elles ont fait équipe en double", soiree: "elles se sont rapprochées en dehors du court" } : { entrainement: "ils se sont entraînés ensemble", double: "ils ont fait équipe en double", soiree: "ils se sont rapprochés en dehors du court" })[k] } }; } }
         break; }
-      case "debat": ev = { sujet: "debat-" + C.date, titre: `Le débat du moment : ${r.choice(J.SUJETS_DEBAT)}` }; break;
-      case "exhibition": ev = { sujet: "exhib-" + C.date, titre: `Nouvelle exhibition annoncée : ${r.choice(J.SUJETS_EXHIB)}`, note: "une invitation pour lui ou pour elle serait un autre UE" }; break;
-      case "declaration": { const j = pick(atp.concat(wta), top); if (j) ev = { sujet: j.nom, titre: `La phrase de ${j.nom} qui fait réagir`, note: "dans l'esprit de sa fiche, jamais une accusation grave d'un vrai joueur" }; break; }
+      case "debat": { const x = r.choice(J.SUJETS_DEBAT); ev = { sujet: "debat-" + C.date, titre: `Le débat du moment : ${x}`, titre_en: `The debate of the moment: ${J.SUJETS_DEBAT_EN[J.SUJETS_DEBAT.indexOf(x)] || x}` }; break; }
+      case "exhibition": { const x = r.choice(J.SUJETS_EXHIB); ev = { sujet: "exhib-" + C.date, titre: `Nouvelle exhibition annoncée : ${x}`, titre_en: `New exhibition announced: ${J.SUJETS_EXHIB_EN[J.SUJETS_EXHIB.indexOf(x)] || x}`, note: "une invitation pour lui ou pour elle serait un autre UE" }; break; }
+      case "declaration": { const j = pick(atp.concat(wta), top); if (j) ev = { sujet: j.nom, titre: `La phrase de ${j.nom} qui fait réagir`, titre_en: `${j.nom}'s comments spark debate`, note: "dans l'esprit de sa fiche, jamais une accusation grave d'un vrai joueur" }; break; }
       default: break;
     }
     if (ev) { ev.type = c.theme; ev.id = c.id; out.push(ev); deja.add(ev.sujet); }
@@ -1550,7 +1592,7 @@ J.nouvelleJournee = async function (code, args, rpc) {
   // les nouvelles du circuit apparaissent dans le téléphone, dans la journée
   b.journee.circuit.forEach((e, k) => {
     const h = 9 + Math.floor(J.h01(`TE4-ACTU|${date}|${k}`) * 11), mi = Math.floor(J.h01(`TE4-ACTU-M|${date}|${k}`) * 60);
-    actuOut.push({ id: `srv-${date}-${k}`, quand: `${date} ${String(h).padStart(2, "0")}:${String(mi).padStart(2, "0")}`, type: "info", circuit: e.circuit || null, titre: e.titre, chapo: null, texte: "", tags: ["circuit", e.type] });
+    actuOut.push({ id: `srv-${date}-${k}`, quand: `${date} ${String(h).padStart(2, "0")}:${String(mi).padStart(2, "0")}`, type: "info", circuit: e.circuit || null, titre: e.titre_en || e.titre, chapo: null, texte: "", tags: ["circuit", e.type] });
   });
   fichesOut.push({ id: "journee-" + date, type: "journee", titre: "Journée du " + date, data: Object.assign({}, b.journee, { brief: b.texte, blessures }) });
   // une seule ligne par id (après des jours sautés, la même fiche peut revenir : la dernière compte)
