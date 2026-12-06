@@ -137,7 +137,7 @@ const ECRIRE_PROPS = {
         },
         "titre": {
           "type": "string",
-          "description": "article : le titre, en anglais, au présent, court (« Sabalenka edges Tauson to reach Roland Garros final »)."
+          "description": "article : le titre, en anglais, au présent, court (sur le modèle « X edges Y to reach the semi-finals »)."
         },
         "chapo": {
           "type": "string",
