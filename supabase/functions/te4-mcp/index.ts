@@ -1099,10 +1099,12 @@ J.brief = function (C) {
     // les relations qui comptent parmi les gens du site (amis, ou une tension), et les liens entre eux
     if (C.relations) {
       const vus = new Set(croiser.map(j => J.cleNom(j.nom)));
-      const notables = site.enLice.concat(site.partis).filter(x => !vus.has(J.cleNom(x.nom))).map(x => ({ x, r: relDe(x) })).filter(({ r }) => r && ((Math.max(r.data.toi == null ? 0 : r.data.toi, r.data.lui) >= 70 && !(J.toiPrive && J.toiPrive(r.data))) || r.data.lui <= 44));
+      // « ici » : les joueurs encore en lice et les battus du dernier tour (pas ceux partis depuis des jours : 6 déc. 2026, Ugo battu au 1er tour cité au 2 juin)
+      const iciTous = site.enLice.concat(site.partis.filter(p => (C.derniersTours || []).includes(p.tour)));
+      const notables = iciTous.filter(x => !vus.has(J.cleNom(x.nom))).map(x => ({ x, r: relDe(x) })).filter(({ r }) => r && ((Math.max(r.data.toi == null ? 0 : r.data.toi, r.data.lui) >= 70 && !(J.toiPrive && J.toiPrive(r.data))) || r.data.lui <= 44));
       const uniq = [...new Map(notables.map(n => [J.cleNom(n.x.nom), n])).values()].slice(0, 8);
       if (uniq.length) L.push(`- Tes relations qui comptent, ici : ${uniq.map(({ x, r }) => `${x.nom} : ${J.motRelation(r, x.circuit, an)}`).join(" ; ")}.`);
-      const presentsTous = new Set(site.enLice.concat(site.partis).map(x => J.cleNom(x.nom)));
+      const presentsTous = new Set(iciTous.map(x => J.cleNom(x.nom)));
       const entre = C.relations.autres.filter(r => presentsTous.has(J.cleNom(r.data.a)) && presentsTous.has(J.cleNom(r.data.b)) && Math.abs(r.data.valeur - 50) >= 15);
       if (entre.length) L.push(`- Entre eux, ici : ${entre.map(r => `${r.data.a} et ${r.data.b} (${J.palier(r.data.valeur)}${r.data.moments[0] ? " : " + r.data.moments[0].pourquoi : ""})`).join(" ; ")}.`);
     }
