@@ -6,7 +6,7 @@ const SB_URL = "https://efgurlraktzabrtfufbf.supabase.co";
 const SB_KEY = "sb_publishable_ReK4lBtvxCYPAus859xbnQ_BOYQ3vmX";
 const VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
-const INSTRUCTIONS = "Le téléphone de Lucas dans sa partie. Au début de CHAQUE réponse, appelle lireCarnet : l'heure de la partie et ce que Lucas a fait sur son téléphone depuis ta dernière lecture ; traite-le comme s'il l'avait fait dans le récit. Ce que Lucas reçoit (messages WhatsApp ou Instagram, mails, évènements) s'envoie avec ecrireCarnet, pas en entier dans le récit : le récit dit seulement qui lui écrit. À la fin de chaque réponse, ecrireCarnet avec heure_partie, l'heure où tu t'arrêtes. La date et l'heure d'un élément ne dépassent jamais heure_partie. N'écris jamais de message de la part de Lucas. Les articles d'« À la une » d'ATP·WTA Live (en anglais, sur tout le circuit) s'écrivent aussi avec ecrireCarnet, type article.";
+const INSTRUCTIONS = "Le téléphone de Lucas dans sa partie. Au début de CHAQUE réponse, appelle lireCarnet : l'heure de la partie et ce que Lucas a fait sur son téléphone depuis ta dernière lecture ; traite-le comme s'il l'avait fait dans le récit. Ce que Lucas reçoit (messages WhatsApp ou Instagram, mails, évènements) s'envoie avec ecrireCarnet, pas en entier dans le récit : le récit en dit une ligne par notification. À la fin de chaque réponse, ecrireCarnet avec heure_partie, l'heure où tu t'arrêtes. La date et l'heure d'un élément ne dépassent jamais heure_partie. N'écris jamais de message de la part de Lucas. Les articles d'« À la une » d'ATP·WTA Live (en anglais, sur tout le circuit) s'écrivent aussi avec ecrireCarnet, type article.";
 
 const ECRIRE_PROPS = {
   "heure_partie": {
@@ -217,7 +217,7 @@ const TOOLS = [
   {
     name: "lireCarnet",
     title: "Lire le téléphone de Lucas",
-    description: "À appeler au tout début de CHAQUE réponse, avant d'écrire. Renvoie heure_partie (l'heure de la partie) et nouveaux : ce que Lucas a fait sur son téléphone depuis ta dernière lecture (messages, posts, tweets, commentaires, mails, évènements). Traite-le comme s'il l'avait fait dans le récit. Ce qui est renvoyé ne revient pas à la lecture suivante.",
+    description: "À appeler au tout début de CHAQUE réponse, avant d'écrire. Renvoie heure_partie (l'heure de la partie), nouveaux : ce que Lucas a fait sur son téléphone depuis ta dernière lecture (messages, posts, tweets, commentaires, mails, évènements), et resultatsWTA : les matchs WTA finis depuis ta dernière lecture. Ce que Lucas a fait, traite-le comme s'il l'avait fait dans le récit. Ce qui est renvoyé ne revient pas à la lecture suivante.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: false }
   },
@@ -244,7 +244,7 @@ const TOOLS = [
   {
     name: "regles",
     title: "Relire une règle des sources",
-    description: "Renvoie, mot pour mot, les passages des sources qui parlent d'un sujet (« conférence de presse », « le match de ma compagne », « langues », « arrêts », « météo », « sponsors »…). À appeler quand un moment arrive (avant une conférence, un match, une scène avec quelqu'un) ou en cas de doute. Les sources entières restent la référence ; ce qui a été décidé dans le chat depuis prime.",
+    description: "Renvoie, mot pour mot, les passages des sources qui parlent d'un sujet (« conférence de presse », « le match de ma compagne », « langues », « arrêts », « météo », « sponsors », « monde » pour le sport hors tennis déjà joué ou fixé…). À appeler quand un moment arrive (avant une conférence, un match, une scène avec quelqu'un) ou en cas de doute. Les sources entières restent la référence ; ce qui a été décidé dans le chat depuis prime.",
     inputSchema: { type: "object", required: ["sujet"], additionalProperties: false, properties: {
       sujet: { type: "string", description: "Le sujet, en quelques mots" },
       n: { type: "integer", description: "Nombre de passages (3 par défaut, 8 au plus)" },
@@ -3095,6 +3095,43 @@ J.outilClassement = async function (code, args, rpc) {
   return { texte: L.join("\n"), date: X.date };
 };
 }
+// --- 16-wta-jour.js ---
+{
+// TE4 2.0 — les résultats WTA du jour pour le narrateur : lireCarnet les ajoute une fois finis, à l'heure de la partie.
+// Seulement ceux finis depuis la lecture d'avant (un premier tour de Grand Chelem en a des dizaines). Pas le match de la compagne
+// (son outil le donne), ni un match joué en secours (le brief du matin le donne), ni un match qui attend son outil.
+const J = globalThis.__TE4J;
+
+J.WJ = { max: 30 };
+J.minutesDe = function (date, heure) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || "")) || !/^\d{1,2}:\d{2}$/.test(String(heure || ""))) return null;
+  const [h, m] = String(heure).split(":").map(Number);
+  return Math.round(Date.parse(date + "T00:00:00Z") / 60000) + h * 60 + m;
+};
+J.wtaDuJour = async function (code, rpc) {
+  const X = await rpc("gpt_wta_du_jour", { code });
+  const st = X.etat || {}, maint = J.minutesDe(st.date, st.heure);
+  if (maint == null) return null;
+  const av = X.avant ? J.minutesDe(X.avant.date, X.avant.heure) : null;
+  const depuis = av != null && av <= maint ? av : maint - 1440;   // la première fois : les dernières 24 heures
+  const L = [];
+  for (const f of X.fiches || []) {
+    const nomT = String(f.titre || "").replace(/^Résultats\s+/, "").replace(/\s+\d{4}-\d{2}-\d{2}.*$/, "");
+    for (const x of f.matchs || []) {
+      if (!x.vainqueur || x.compagne || x.secours || x.attente || !x.fin) continue;
+      const t = J.minutesDe(f.date, x.fin);
+      if (t == null || t <= depuis || t > maint) continue;
+      const perdant = x.vainqueur === x.a ? x.b : x.a;
+      L.push({ t, ligne: `${nomT}${x.tour ? " (" + x.tour + ")" : ""} : ${x.vainqueur} bat ${perdant} ${x.score || ""}${x.abandon ? " (abandon)" : ""}, fini vers ${x.fin}`.replace(/\s+,/g, ",") });
+    }
+  }
+  if (!L.length) return null;
+  L.sort((p, q) => p.t - q.t);
+  const vus = L.slice(-J.WJ.max).map(l => l.ligne);
+  return { resultats: vus, plus: L.length - vus.length,
+    consigne: "Résultats WTA finis depuis ta dernière lecture (pour toi : le serveur les a joués). Ils se savent dans le récit par quelqu'un, un écran ou un téléphone, après leur heure ; jamais avant. Les autres viennent à la lecture suivante." };
+};
+}
 // ==== FIN DU BRIEF ====
 
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "POST, GET, OPTIONS, DELETE", "Access-Control-Allow-Headers": "*", "Access-Control-Expose-Headers": "Mcp-Session-Id" };
@@ -3109,7 +3146,12 @@ async function rpc(fn, body) {
 
 async function callTool(code, name, args) {
   args = args || {};
-  if (name === "lireCarnet") return await rpc("gpt_lire", { code });
+  if (name === "lireCarnet") {
+    const r = await rpc("gpt_lire", { code });
+    // les résultats WTA du jour finis depuis la dernière lecture (si la fonction SQL n'est pas encore là : rien, la lecture marche quand même)
+    try { const w = await globalThis.__TE4J.wtaDuJour(code, rpc); if (w && r && typeof r === "object") r.resultatsWTA = w; } catch (e) { /* rien */ }
+    return r;
+  }
   if (name === "ecrireCarnet") {
     const body = { code };
     if (args.heure_partie && typeof args.heure_partie === "object") body.heure_partie = args.heure_partie;

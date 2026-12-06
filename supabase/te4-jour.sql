@@ -138,3 +138,37 @@ end;
 $$;
 revoke all on function public.gpt_classement(text, text, text, date) from public;
 grant execute on function public.gpt_classement(text, text, text, date) to anon, authenticated;
+
+-- Les résultats WTA du jour pour le narrateur (relecture du 6 déc. 2026) : lireCarnet les donne une fois finis, à l'heure de la partie.
+-- Renvoie les résultats de la veille et du jour, et le repère de la dernière lecture ; puis avance le repère (carnet, collection serveur).
+create or replace function public.gpt_wta_du_jour(code text)
+returns jsonb
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  st jsonb;
+  avant jsonb;
+  jour date;
+begin
+  if not exists (select 1 from prive.cle k where k.valeur = code) then
+    raise exception 'code faux' using errcode = '28000';
+  end if;
+  select s.data into st from public.carnet s where s.collection = 'save' and s.id = 'state';
+  jour := coalesce((st->>'date')::date, current_date);
+  select s.data into avant from public.carnet s where s.collection = 'serveur' and s.id = 'wta-lu';
+  insert into public.carnet (collection, id, data, de_lucas, lu)
+  values ('serveur', 'wta-lu', jsonb_build_object('date', st->>'date', 'heure', st->>'heure'), false, true)
+  on conflict (collection, id) do update set data = excluded.data, maj = now();
+  return jsonb_build_object('etat', st, 'avant', avant,
+    'fiches', coalesce((select jsonb_agg(jsonb_build_object('id', f.id, 'titre', f.titre, 'date', f.data->>'date',
+        'matchs', (select coalesce(jsonb_agg(jsonb_build_object('a', m->>'a', 'b', m->>'b', 'vainqueur', m->>'vainqueur', 'score', m->>'score',
+            'tour', m->>'tour', 'fin', m->>'fin', 'compagne', m->'compagne', 'secours', m->'secours', 'attente', m->'attente', 'abandon', m->'abandon')), '[]'::jsonb)
+          from jsonb_array_elements(coalesce(f.data->'matchs', '[]'::jsonb)) m)))
+      from public.base_fiches f
+      where f.type = 'resultats-jour' and f.data->>'circuit' = 'WTA'
+        and (f.data->>'date')::date between jour - 1 and jour), '[]'::jsonb));
+end;
+$$;
+revoke all on function public.gpt_wta_du_jour(text) from public;
+grant execute on function public.gpt_wta_du_jour(text) to anon, authenticated;
