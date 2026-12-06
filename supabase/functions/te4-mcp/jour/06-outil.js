@@ -149,6 +149,9 @@ J.nouvelleJournee = async function (code, args, rpc) {
 
   // les relations : la note (les changements de l'utilisateur), le temps qui passe, les nouveaux du top 100 (13-relations.js)
   const REL = J.relationsDuJour ? J.relationsDuJour(X, date, noms, classementsOut.filter(l => l.type === "technique" && l.date === date)) : null;
+  // le compte X anonyme : le temps qui passe, la note du téléphone, la ligne du brief (14-anonymat.js ; rien si te4-relations.sql n'est pas encore lancé)
+  let ANO = null;
+  if (J.anonymatDuJour) { try { ANO = await J.anonymatDuJour(code, date, rpc); } catch (e) { ANO = null; } }
   // le matin, seuls les matchs d'avant aujourd'hui sont connus
   const matchsPasses = matchs.filter(m => !m.date || m.date < date);
   const C = {
@@ -167,7 +170,7 @@ J.nouvelleJournee = async function (code, args, rpc) {
     exclusSite: [noms.joueur].filter(Boolean),
     matchsRecents: matchsPasses.filter(m => !journees.some(j => (j.remarquables || []).includes(m.id))).sort((a, b) => (b.ordre || 0) - (a.ordre || 0)).slice(0, 24),
     aFaireTE4: par("a-faire-te4").map(f => f.data), programmeTexte, odjDemainTexte, joueurIci, wtaSecours, nouvellesTop75, retraitesWTA, nouvellesTop200, nouveauxTop75ATP,
-    relations: REL ? REL.R : null, relNouveaux: REL ? REL.nouveaux : [], relNotes: REL ? REL.notesLues : []
+    anonymat: ANO, relations: REL ? REL.R : null, relNouveaux: REL ? REL.nouveaux : [], relNotes: REL ? REL.notesLues : []
   };
   const b = J.brief(C);
   // les tensions et les amitiés de la vie du circuit entrent dans les liens « entre eux » (13-relations.js)

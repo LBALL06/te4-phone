@@ -277,6 +277,8 @@ J.brief = function (C) {
   if (remarquables.length) { L.push(""); L.push("DES SCORES QUI RACONTENT QUELQUE CHOSE (le déroulé s'invente à partir du score, quand quelqu'un en parle) :"); for (const { m, r } of remarquables) L.push(`- ${m.vainqueur} bat ${m.vainqueur === m.joueur_a ? m.joueur_b : m.joueur_a} ${m.score} : ${r}.`); }
   const tel = (C.actuDuJour || []).slice(0, 6);
   if (tel.length) { L.push(""); L.push("DANS LE TÉLÉPHONE AUJOURD'HUI (ce que tu peux lire, à son heure) :"); for (const a of tel) L.push(`- ${a.quand.slice(11)} ${a.titre}`); }
+  // le compte X anonyme (14-anonymat.js) : le palier du jour, pour que le monde reste cohérent
+  if (C.anonymat) { L.push(""); L.push(`TON COMPTE X ANONYME : ${C.anonymat.texte} Un post ordinaire ne change rien ; un post ou une réponse qui laisse un indice : outil anonymat (noter), avec la raison.`); }
   const tf = (C.aFaireTE4 || []).filter(x => x.date <= C.date && !x.fait);
   if (tf.length) { L.push(""); L.push("À FAIRE DANS TE4 (une ligne hors-jeu pour Lucas, une seule fois) :"); for (const x of tf) L.push("- " + x.texte); }
 
