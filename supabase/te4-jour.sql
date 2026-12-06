@@ -25,7 +25,7 @@ begin
     'etat', (select s.data from public.carnet s where s.collection = 'save' and s.id = 'state'),
     'fiches', coalesce((select jsonb_agg(jsonb_build_object('id', f.id, 'type', f.type, 'titre', f.titre, 'texte', f.texte, 'tags', f.tags, 'data', f.data))
         from public.base_fiches f
-        where f.type in ('ue', 'circuit', 'arelire', 'journaliste', 'entourage', 'cercles', 'programme', 'meteo-canon', 'noms', 'a-faire-te4', 'reglages-jour', 'wta-surfaces', 'wta-etat', 'wta-vivier', 'wta-regens-banque', 'wta-potentiels', 'reglages-regles')
+        where f.type in ('ue', 'circuit', 'arelire', 'journaliste', 'entourage', 'cercles', 'programme', 'meteo-canon', 'noms', 'a-faire-te4', 'reglages-jour', 'wta-surfaces', 'wta-etat', 'wta-vivier', 'wta-regens-banque', 'wta-potentiels', 'reglages-regles', 'relation', 'relation-autres', 'relations-note')
            or (f.type = 'tableau' and coalesce(f.data->>'au', '9999') >= (least(jour, coalesce(depuis, jour)) - 2)::text)
            or (f.type = 'journee' and f.id >= 'journee-' || (jour - 400)::text and f.id < 'journee-' || jour::text)
            or (f.type = 'journee' and f.id = 'journee-' || jour::text)
@@ -40,6 +40,8 @@ begin
     'classementATP', coalesce((select jsonb_agg(jsonb_build_object('nom', c.nom, 'rang', c.rang, 'points', c.points, 'age', j.age, 'pays', j.pays) order by c.rang)
         from public.base_classements c left join public.base_joueurs j on j.id = c.joueur_id
         where c.circuit = 'ATP' and c.type = 'technique' and c.date = da and c.rang <= 300), '[]'::jsonb),
+    -- la note « Relations » du téléphone, telle qu'elle est (l'utilisateur peut y changer ses chiffres)
+    'noteRelations', (select n.data from public.carnet n where n.collection = 'notes' and n.id = 'relations'),
     -- les noms qui ont une fiche de personnalité (une joueuse qui entre dans le top 75 sans fiche : Claude l'écrit)
     'personnalites', coalesce((select jsonb_agg(split_part(f.titre, ' — ', 1)) from public.base_fiches f where f.type = 'personnalite'), '[]'::jsonb),
     'actu', coalesce((select jsonb_agg(jsonb_build_object('quand', a.quand, 'titre', a.titre) order by a.quand)

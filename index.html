@@ -2995,7 +2995,8 @@ function DImport() {
         while (i < t.lignes.length) {
           const part = []; let size = 0;
           while (i < t.lignes.length && part.length < 400 && (size < 200000 || !part.length)) { const l = t.lignes[i++]; size += JSON.stringify(l).length; part.push(l); }
-          const { error } = await sbq().from(t.table).upsert(part, { onConflict: meta.pk, defaultToNull: false });
+          /* « ajout » : seulement ce qui manque (ce que le serveur a changé pendant le jeu ne bouge pas) */
+          const { error } = await sbq().from(t.table).upsert(part, { onConflict: meta.pk, defaultToNull: false, ignoreDuplicates: t.mode === "ajout" });
           if (error) throw error;
           done += part.length;
           prog.textContent = meta.l + " : " + nfr(done) + " / " + nfr(total);
@@ -3018,7 +3019,7 @@ function DImport() {
     h("div", { class: "list np" }, p.doc.tables.map(t => h("div", { class: "li", style: "display:block" },
       h("div", { class: "row", style: "justify-content:space-between" }, h("b", null, t.libelle || BTAB[t.table].l), h("span", { class: "mute small" }, nfr(t.lignes.length) + " lignes")),
       h("div", { class: "tiny mute", style: "margin-top:3px;line-height:1.4" },
-        t.mode === "remplace" ? (t.filtre ? "Remplace la partie concernée du tiroir" : "Remplace tout le tiroir") + (cur && !cur.erreur ? " (aujourd'hui : " + nfr(cur[t.table]) + ")" : "") : "Ajoute ou met à jour, sans rien effacer"),
+        t.mode === "remplace" ? (t.filtre ? "Remplace la partie concernée du tiroir" : "Remplace tout le tiroir") + (cur && !cur.erreur ? " (aujourd'hui : " + nfr(cur[t.table]) + ")" : "") : t.mode === "ajout" ? "Ajoute seulement ce qui manque (ce qui existe déjà ne bouge pas)" : "Ajoute ou met à jour, sans rien effacer"),
       h("div", { class: "tiny mute ell", style: "margin-top:3px" }, "Exemples : " + ex(t))))),
     cur && cur.erreur ? h("div", { class: "list np", style: "margin-top:12px" }, berr(cur)) : null,
     alerte,
@@ -3058,7 +3059,7 @@ function DImportInfo(x, top) {
   return bview("Import", "Données",
     h("div", { style: "padding:14px 20px 4px" }, h("div", { style: "font-size:20px;font-weight:600" }, (x.resume && x.resume.nom) || x.fichier || "Import"), h("div", { class: "tiny mute" }, (x.fichier || "") + " · " + quand)),
     h("div", { class: "sec" }, "Ce qu'il a fait"),
-    h("div", { class: "list np" }, tabs.length ? tabs.map(t => bli(BTAB[t.table].l, t.mode === "remplace" ? "a remplacé tout le tiroir" : "a ajouté ou mis à jour", null, nfr(t.lignes) + " lignes")) : h("div", { class: "li small mute" }, "Pas de détail pour cet import")),
+    h("div", { class: "list np" }, tabs.length ? tabs.map(t => bli(BTAB[t.table].l, t.mode === "remplace" ? "a remplacé tout le tiroir" : t.mode === "ajout" ? "a ajouté ce qui manquait" : "a ajouté ou mis à jour", null, nfr(t.lignes) + " lignes")) : h("div", { class: "li small mute" }, "Pas de détail pour cet import")),
     h("div", { class: "tiny mute", style: "padding:10px 20px 0;line-height:1.4" }, "Un import ne s'annule pas tout seul : il a rempli ou remplacé des tiroirs. Pour revenir à une autre version, réimporte le bon fichier."),
     h("div", { class: "list np", style: "margin-top:16px" }, b1),
     h("div", { class: "tiny mute", style: "padding:6px 20px 0;line-height:1.4" }, "Retire seulement la ligne de « Derniers imports ». Tes données ne bougent pas."),

@@ -147,6 +147,8 @@ J.nouvelleJournee = async function (code, args, rpc) {
     }
   }
 
+  // les relations : la note (les changements de l'utilisateur), le temps qui passe, les nouveaux du top 100 (13-relations.js)
+  const REL = J.relationsDuJour ? J.relationsDuJour(X, date, noms, classementsOut.filter(l => l.type === "technique" && l.date === date)) : null;
   // le matin, seuls les matchs d'avant aujourd'hui sont connus
   const matchsPasses = matchs.filter(m => !m.date || m.date < date);
   const C = {
@@ -164,7 +166,8 @@ J.nouvelleJournee = async function (code, args, rpc) {
     exclusCircuit: [noms.joueur, noms.partenaire].concat((une("cercles") || { joueurs: [] }).joueurs.filter(j => j.cercle === "proche").map(j => j.nom)).filter(Boolean),
     exclusSite: [noms.joueur].filter(Boolean),
     matchsRecents: matchsPasses.filter(m => !journees.some(j => (j.remarquables || []).includes(m.id))).sort((a, b) => (b.ordre || 0) - (a.ordre || 0)).slice(0, 24),
-    aFaireTE4: par("a-faire-te4").map(f => f.data), programmeTexte, odjDemainTexte, joueurIci, wtaSecours, nouvellesTop75, retraitesWTA, nouvellesTop200, nouveauxTop75ATP
+    aFaireTE4: par("a-faire-te4").map(f => f.data), programmeTexte, odjDemainTexte, joueurIci, wtaSecours, nouvellesTop75, retraitesWTA, nouvellesTop200, nouveauxTop75ATP,
+    relations: REL ? REL.R : null, relNouveaux: REL ? REL.nouveaux : [], relNotes: REL ? REL.notesLues : []
   };
   const b = J.brief(C);
   // les nouvelles du circuit apparaissent dans le téléphone, dans la journée
@@ -177,5 +180,6 @@ J.nouvelleJournee = async function (code, args, rpc) {
   const unique = L => [...new Map(L.map(x => [x.id, x])).values()];
   const ecrit = await rpc("gpt_jour_ecrire", { code, jour: date, fiches: unique(fichesOut), matchs: unique(matchsOut), actu: unique(actuOut), meteo: b.journee.meteo.texte });
   if (classementsOut.length) ecrit.classements = await rpc("gpt_wta_classement", { code, lignes: classementsOut });
+  if (REL && (REL.fiches.length || REL.note)) ecrit.relations = await rpc("gpt_relations_ecrire", { code, fiches: REL.fiches, note: REL.note, quand: date });
   return { brief: b.texte, enregistre: ecrit };
 };
