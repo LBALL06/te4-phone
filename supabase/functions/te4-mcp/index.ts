@@ -51,7 +51,7 @@ const ECRIRE_PROPS = {
             "monde",
             "article"
           ],
-          "description": "msgs = message WhatsApp ou Instagram ; mails = mail ; events = évènement du calendrier ; monde = un post X ou Instagram de quelqu'un d'autre, une réponse à Lucas, ou une tendance X ; article = un article d'« À la une » (ATP·WTA Live), en anglais, sur tout le circuit (avant le premier article de la journée : outil regles, « article À la une »)."
+          "description": "msgs = message WhatsApp ou Instagram ; mails = mail ; events = évènement du calendrier ; monde = un post X ou Instagram de quelqu'un d'autre, une réponse à Lucas, ou une tendance X (le ton, les chiffres, les cartes : outil regles, « posts réseaux ») ; article = un article d'« À la une » (ATP·WTA Live), en anglais, sur tout le circuit (avant le premier article de la journée : outil regles, « article À la une »)."
         },
         "conv": {
           "type": "string",
@@ -134,6 +134,34 @@ const ECRIRE_PROPS = {
         "reponse_a": {
           "type": "string",
           "description": "monde : pour répondre à Lucas, « me|<id> » (son tweet, sa réponse ou son post Insta, l'id vient de lireCarnet) ou « c|<id> » (son commentaire Insta). Pour écrire sous la réponse ou le commentaire de quelqu'un d'autre, reprends le replyTo de Lucas (replyH / replyU et replyTxt disent à qui et à quoi il répond). Sans reponse_a, c'est un post dans le fil."
+        },
+        "stats": {
+          "type": "object",
+          "description": "monde : les chiffres du post (repères : outil regles, « posts réseaux »). X : lk (likes), rt (reposts), rep (réponses), vues (« 48 k », « 1,2 M ») ; Instagram : lk et com (le total des commentaires) ; une réponse : lk. Sans stats, le post affiche 0.",
+          "properties": {
+            "lk": { "type": "number" },
+            "rt": { "type": "number" },
+            "rep": { "type": "number" },
+            "vues": { "type": "string" },
+            "com": { "type": "number" }
+          }
+        },
+        "media": {
+          "type": "object",
+          "description": "monde, facultatif : une carte sous un post X. video : l (le titre), d (la durée, « 0:42 ») ; vs : a et b (les noms en majuscules), ar et br (une ligne sous chaque nom), fa et fb (les drapeaux), mid (« VS » ou le tour) ; stat : a et b (deux chiffres) ; meme : l et r (deux légendes) ; meme1 : l (des emojis). Jamais de photo.",
+          "properties": {
+            "type": { "type": "string", "enum": ["video", "vs", "stat", "meme", "meme1"] },
+            "l": { "type": "string" },
+            "d": { "type": "string" },
+            "a": { "type": "string" },
+            "b": { "type": "string" },
+            "ar": { "type": "string" },
+            "br": { "type": "string" },
+            "fa": { "type": "string" },
+            "fb": { "type": "string" },
+            "mid": { "type": "string" },
+            "r": { "type": "string" }
+          }
         },
         "titre": {
           "type": "string",
