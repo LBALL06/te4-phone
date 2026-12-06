@@ -231,7 +231,7 @@ const TOOLS = [
   {
     name: "nouvelleJournee",
     title: "Le brief du matin",
-    description: "Avant chaque nouvelle date, au réveil de Lucas (à la place du code de la section 8) : tire l'UE et la pluie (même tirage qu'avant), et renvoie le brief de la journée (météo, UE et sa piste, calendrier, programme et ordre de jeu de demain, à relire, suspens, qui est là, qui croiser, salle de presse, vie du circuit). Le brief est pour toi : rien ne s'en dit tel quel dans le récit. Le même jour, un deuxième appel renvoie le même brief.",
+    description: "Avant chaque nouvelle date, au réveil de Lucas : tire l'UE et la pluie (même tirage qu'avant), et renvoie le brief de la journée (météo, UE et sa piste, calendrier, programme et ordre de jeu de demain, à relire, suspens, qui est là, qui croiser, salle de presse, vie du circuit). Le brief est pour toi : rien ne s'en dit tel quel dans le récit. Le même jour, un deuxième appel renvoie le même brief.",
     inputSchema: { type: "object", required: ["date", "ville"], additionalProperties: false, properties: {
       date: { type: "string", description: "La nouvelle date, AAAA-MM-JJ" },
       ville: { type: "string", description: "La ville où Lucas se réveille (jour de voyage : la ville d'arrivée), écrite comme dans le CALENDRIER" },
@@ -283,7 +283,7 @@ const TOOLS = [
   {
     name: "matchCompagne",
     title: "Le match de ta compagne",
-    description: "Juste avant le premier point de son match (jamais avant) : le serveur trouve son match dans le tableau, joue la blessure puis le match avec le code de SIMULATION DES MATCHS, l'écrit dans le tableau et renvoie le vrai score, la réf et les notes du match, point par point (qui gagne chaque point et comment, les balles de break, de set et de match, puis les stats). Raconte-le set par set à partir de ces notes, comme les notes que le joueur donne pour ses propres matchs : tu mets en scène, sans changer ni ajouter un point. Un deuxième appel le même jour renvoie le même résultat. Les modificateurs (forme, fatigue…) se décident avant l'appel, avec les règles de SIMULATION DES MATCHS, et ne changent plus.",
+    description: "Juste avant le premier point de son match (jamais avant) : le serveur trouve son match dans le tableau, joue la blessure puis le match avec le moteur des matchs du serveur, l'écrit dans le tableau et renvoie le vrai score, la réf et les notes du match, point par point (qui gagne chaque point et comment, les balles de break, de set et de match, puis les stats). Raconte-le une réponse par set, point par point, à partir de ces notes, comme les notes que le joueur donne pour ses propres matchs : tu mets en scène, sans changer ni ajouter un point. Un deuxième appel le même jour renvoie le même résultat. Les modificateurs (forme, fatigue…) se décident avant l'appel, avec les règles de LES MATCHS ET LES MÉDIAS § 3 ter, et ne changent plus.",
     inputSchema: { type: "object", additionalProperties: false, properties: {
       adversaire: { type: "string", description: "Son adversaire, pour vérifier (facultatif)" },
       modificateurs: { type: "object", description: "Ses modificateurs du jour, par exemple { \"forme\": 10, \"fatigue\": -5 } (la surface, le domicile, l'âge viennent déjà de la base)", additionalProperties: { type: "number" } },
@@ -296,7 +296,7 @@ const TOOLS = [
   {
     name: "simulerMatch",
     title: "Simuler un autre match",
-    description: "Pour un match que ni le jeu ni le serveur ne jouent : une exhibition, un match de Laver Cup sans le joueur, un match qu'on veut voir. Même code que SIMULATION DES MATCHS (blessure puis match, même clé : date, ville, tour) : renvoie le vrai score, la réf et les notes du match point par point ; le même appel redonne le même score. Jamais pour un match du tableau WTA (le serveur le joue) ni pour le match de ta compagne (matchCompagne).",
+    description: "Pour un match que ni le jeu ni le serveur ne jouent : une exhibition, un match de Laver Cup sans le joueur, un match qu'on veut voir. Même moteur que les matchs du serveur (blessure puis match, même clé : date, ville, tour) : renvoie le vrai score, la réf et les notes du match point par point ; le même appel redonne le même score. Jamais pour un match du tableau WTA (le serveur le joue) ni pour le match de ta compagne (matchCompagne).",
     inputSchema: { type: "object", required: ["a", "b", "ville"], additionalProperties: false, properties: {
       a: { type: "string" }, b: { type: "string" },
       ville: { type: "string", description: "Comme dans le CALENDRIER (« Londres », « Riyad »)" },
@@ -345,7 +345,7 @@ const TOOLS = [
   {
     name: "classement",
     title: "Les classements ATP et WTA",
-    description: "Le classement en vigueur à la date de la partie (celui du dernier lundi) : l'ATP vient du jeu, la WTA est recalculée par le serveur chaque lundi. Technique ou Race. Un top N (par défaut 20, 200 au plus), une tranche de rangs (de, a), ou des noms (le nom de famille seul suffit s'il est unique) : rang, pays, âge, points, et le mouvement depuis la semaine d'avant. À appeler chaque fois qu'un rang ou un nombre de points compte dans le récit (une conférence, un article, un tableau, une adversaire d'Elena) : ne jamais deviner un classement.",
+    description: "Le classement en vigueur à la date de la partie (celui du dernier lundi) : l'ATP vient du jeu, la WTA est recalculée par le serveur chaque lundi. Technique ou Race. Un top N (par défaut 20, 200 au plus), une tranche de rangs (de, a), ou des noms (le nom de famille seul suffit s'il est unique) : rang, pays, âge, points, et le mouvement depuis la semaine d'avant. À appeler chaque fois qu'un rang ou un nombre de points compte dans le récit (une conférence, un article, un tableau, une adversaire de ta compagne) : ne jamais deviner un classement.",
     inputSchema: { type: "object", additionalProperties: false, properties: {
       circuit: { type: "string", enum: ["ATP", "WTA"], description: "Par défaut ATP" },
       type: { type: "string", enum: ["technique", "race"], description: "Par défaut technique (le classement sur 52 semaines)" },
@@ -1742,8 +1742,9 @@ J.reglesDuJour = function (C, ctx) {
   const out = [`PÉRIODE ${J.periodeDe(C.date)}`];
   const prog = (C.programmeTexte || []).join(" ");
   const joueur = C.noms && C.noms.joueur, partenaire = C.noms && C.noms.partenaire;
-  if (joueur && prog.includes(joueur)) out.push("T&M § 3 ter (ton match)", "T&M § 5 à 10 (la conférence)");
-  if (partenaire && prog.includes(partenaire)) out.push(`T&M § 3 ter (le match de ${(C.noms && C.noms.partenaireCourt) || "sa compagne"})`);
+  if (joueur && prog.includes(joueur)) out.push("MATCHS ET MÉDIAS § 3 ter et 3 quater (ton match)", "MATCHS ET MÉDIAS § 5 à 10 (la conférence)");
+  if (partenaire && prog.includes(partenaire)) out.push(`MATCHS ET MÉDIAS § 3 ter et 3 quater (le match de ${(C.noms && C.noms.partenaireCourt) || "sa compagne"})`);
+  if (ctx.contexte === "tournoi") out.push("TENNIS ET MONDE § 3 (faire vivre un tournoi)");
   if (ctx.contexte === "maison") out.push("VIE_HORS_COURT § 1 (la maison)");
   const cal = (C.calendrier || []).filter(r => r.date_debut <= C.date && (r.date_fin || r.date_debut) >= C.date);
   if (cal.some(r => r.type === "council")) out.push("COUNCIL § 3 et § 6");

@@ -61,8 +61,9 @@ J.reglesDuJour = function (C, ctx) {
   const out = [`PÉRIODE ${J.periodeDe(C.date)}`];
   const prog = (C.programmeTexte || []).join(" ");
   const joueur = C.noms && C.noms.joueur, partenaire = C.noms && C.noms.partenaire;
-  if (joueur && prog.includes(joueur)) out.push("T&M § 3 ter (ton match)", "T&M § 5 à 10 (la conférence)");
-  if (partenaire && prog.includes(partenaire)) out.push(`T&M § 3 ter (le match de ${(C.noms && C.noms.partenaireCourt) || "sa compagne"})`);
+  if (joueur && prog.includes(joueur)) out.push("MATCHS ET MÉDIAS § 3 ter et 3 quater (ton match)", "MATCHS ET MÉDIAS § 5 à 10 (la conférence)");
+  if (partenaire && prog.includes(partenaire)) out.push(`MATCHS ET MÉDIAS § 3 ter et 3 quater (le match de ${(C.noms && C.noms.partenaireCourt) || "sa compagne"})`);
+  if (ctx.contexte === "tournoi") out.push("TENNIS ET MONDE § 3 (faire vivre un tournoi)");
   if (ctx.contexte === "maison") out.push("VIE_HORS_COURT § 1 (la maison)");
   const cal = (C.calendrier || []).filter(r => r.date_debut <= C.date && (r.date_fin || r.date_debut) >= C.date);
   if (cal.some(r => r.type === "council")) out.push("COUNCIL § 3 et § 6");
