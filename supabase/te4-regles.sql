@@ -42,7 +42,7 @@ begin
            to_tsvector('public.te4fr'::regconfig, x.titre || ' ' || coalesce(x.data->>'repere', '') || ' ' || x.texte) as v,
            to_tsvector('public.te4fr'::regconfig, x.titre || ' ' || coalesce(x.data->>'repere', '')) as vt
     from public.base_fiches x
-    where x.type = any(coalesce(types, array['regle', 'personne', 'vie', 'sponsor', 'council', 'laver-cup', 'periode', 'calendrier', 'etat', 'journaliste']))
+    where x.type = any(coalesce(types, array['regle', 'personne', 'vie', 'sponsor', 'council', 'laver-cup', 'periode', 'calendrier', 'etat', 'journaliste', 'personnalite']))
   ), m as (
     select distinct to_tsquery('public.te4fr'::regconfig, w) as tq
     from unnest(mots) w

@@ -251,7 +251,8 @@ J.brief = function (C) {
     L.push(""); L.push("SUR LE SITE :");
     if (site.enLice.length) L.push(`- Encore en lice : ${site.enLice.map(x => x.nom).join(", ")}.`);
     const relDe = j => C.relations ? C.relations.parCle.get(J.cleNom(j.nom)) : null, an = C.date.slice(0, 4);
-    if (croiser.length) L.push(`- À croiser aujourd'hui (des idées, pas des obligations ; jamais en décor) : ${croiser.map(j => j.nom + (relDe(j) ? ` : ${J.motRelation(relDe(j), j.circuit, an)}${j.aimeParler ? " ; elle aime bien te parler : un peu de conversation, sans aller plus loin" : ""}` : j.cercle && j.cercle !== "autre" ? ` (${j.cercle}${j.aimeParler ? ", elle aime bien te parler : un peu de conversation, sans aller plus loin" : ""})` : "")).join(" ; ")}.`);
+    const perso = j => { const p = C.persoDe ? C.persoDe(j.nom) : null; return p ? ` [sa personnalité : ${p.replace(/\.$/, "")}]` : ""; };
+    if (croiser.length) L.push(`- À croiser aujourd'hui (des idées, pas des obligations ; jamais en décor) : ${croiser.map(j => j.nom + (relDe(j) ? ` : ${J.motRelation(relDe(j), j.circuit, an)}${j.aimeParler ? " ; elle aime bien te parler : un peu de conversation, sans aller plus loin" : ""}` : j.cercle && j.cercle !== "autre" ? ` (${j.cercle}${j.aimeParler ? ", elle aime bien te parler : un peu de conversation, sans aller plus loin" : ""})` : "") + perso(j)).join(" ; ")}.`);
     // les relations qui comptent parmi les gens du site (amis, ou une tension), et les liens entre eux
     if (C.relations) {
       const vus = new Set(croiser.map(j => J.cleNom(j.nom)));

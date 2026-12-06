@@ -2,6 +2,18 @@
 const J = globalThis.__TE4J;
 // un nom réduit au prénom et au nom de famille (« Dominic Stephan Stricker » = « Dominic Stricker »)
 J.cleNom = n => { const m = J.slug(n).split("-").filter(Boolean); return m.length > 1 ? m[0] + "|" + m[m.length - 1] : m.join(""); };
+// une recherche par nom : exact (cleNom), sinon par le nom de famille s'il n'y a qu'une personne qui le porte
+J.indexNoms = function (paires, strict) {
+  const M = new Map(), fam = new Map();
+  for (const [nom, v] of paires) {
+    if (!nom) continue;
+    const k = J.cleNom(nom); M.set(k, v);
+    const f = k.split("|").slice(-1)[0];
+    fam.set(f, fam.has(f) && fam.get(f) !== v ? null : v);
+  }
+  // strict : le nom de famille seul ne sert que si on n'a donné qu'un mot
+  return nom => { const k = J.cleNom(nom); return M.has(k) ? M.get(k) : strict && k.includes("|") ? null : (fam.get(k.split("|").slice(-1)[0]) || null); };
+};
 
 J.VILLE_LIEU = { "Roland-Garros": "Paris", "Queen’s": "Londres", "Queen's": "Londres", "Wimbledon": "Londres", "US Open": "New York", "US OPEN": "New York",
   "The Tennis Invitational (sur invitation)": "Londres", "Washington DC": "Washington", "Hamburg": "Hambourg", "Monte-Carlo": "Monaco" };
@@ -170,7 +182,7 @@ J.nouvelleJournee = async function (code, args, rpc) {
     exclusSite: [noms.joueur].filter(Boolean),
     matchsRecents: matchsPasses.filter(m => !journees.some(j => (j.remarquables || []).includes(m.id))).sort((a, b) => (b.ordre || 0) - (a.ordre || 0)).slice(0, 24),
     aFaireTE4: par("a-faire-te4").map(f => f.data), programmeTexte, odjDemainTexte, joueurIci, wtaSecours, nouvellesTop75, retraitesWTA, nouvellesTop200, nouveauxTop75ATP,
-    anonymat: ANO, relations: REL ? REL.R : null, relNouveaux: REL ? REL.nouveaux : [], relNotes: REL ? REL.notesLues : []
+    anonymat: ANO, persoDe: J.persosParCle ? J.persosParCle(X.persos, true) : (() => null), relations: REL ? REL.R : null, relNouveaux: REL ? REL.nouveaux : [], relNotes: REL ? REL.notesLues : []
   };
   const b = J.brief(C);
   // les tensions et les amitiés de la vie du circuit entrent dans les liens « entre eux » (13-relations.js)

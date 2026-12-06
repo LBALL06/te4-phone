@@ -26,6 +26,7 @@ begin
     'jour', jour,
     'fiches', coalesce((select jsonb_agg(jsonb_build_object('id', f.id, 'type', f.type, 'data', f.data))
         from public.base_fiches f where f.type in ('relation', 'relation-autres', 'relations-note', 'noms')), '[]'::jsonb),
+    'persos', coalesce((select jsonb_agg(jsonb_build_object('nom', split_part(f.titre, ' — ', 1), 'texte', f.texte)) from public.base_fiches f where f.type = 'personnalite'), '[]'::jsonb),
     'note', (select n.data from public.carnet n where n.collection = 'notes' and n.id = 'relations'),
     'classementATP', coalesce((select jsonb_agg(jsonb_build_object('nom', c.nom, 'rang', c.rang, 'pays', j.pays) order by c.rang)
         from public.base_classements c left join public.base_joueurs j on j.id = c.joueur_id

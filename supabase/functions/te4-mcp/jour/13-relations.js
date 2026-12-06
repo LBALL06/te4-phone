@@ -144,6 +144,9 @@ J.motRelation = (r, circuit, annee) => {
 
 // ---------- l'outil relation ----------
 J.REGLE_RELATIONS = "Les relations (pour toi, jamais dans le récit : ni chiffre ni « jauge ») : « toi » = ce que l'utilisateur pense de la personne, « lui/elle » = ce qu'elle pense de lui ; le palier dit combien, la fiche de personnalité dit comment elle le montre. Ce que l'utilisateur montre, c'est lui qui le décide dans le chat : jamais une attitude de sa part tirée de son chiffre. Un « toi » bas reste privé : la personne ne le sait pas, rien ne se voit, jamais de croisement gênant ; il ne la cherche pas, c'est tout. Une tension ne vient que d'un « lui/elle » bas, avec une vraie raison. Une relation qui naît : « toi » 55, « lui/elle » calculé. Note chaque vrai moment (conversation, geste, ce qu'il dit d'eux en conférence, un message, un incident en match, une soirée, une équipe finie ensemble : +1 ou +2) avec noter : ±1 petit moment, ±2 ou 3 vrai moment, ±5 grand moment (rare), toujours une raison. Un simple salut ne compte pas. Chacun pense d'abord à sa carrière : pas de drame tous les jours.";
+// les fiches de personnalité, par nom (le nom de famille seul marche aussi s'il n'y a qu'une personne)
+J.persosParCle = (persos, strict) => J.indexNoms((persos || []).filter(p => p && p.nom).map(p => [p.nom, String(p.texte || "").trim()]), strict);
+
 J.outilRelation = async function (code, args, rpc) {
   const X = await rpc("gpt_relations_lire", { code });
   const R = J.relationsDe(X.fiches || []), jour = /^\d{4}-\d{2}-\d{2}$/.test(String(args.date || "")) ? args.date : String(X.jour).slice(0, 10);
@@ -160,13 +163,17 @@ J.outilRelation = async function (code, args, rpc) {
   if (action === "lire") {
     const liste = [].concat(args.noms || [], args.nom ? [args.nom] : []).map(String).filter(Boolean);
     if (!liste.length) return { texte: "Donne un ou plusieurs noms (noms: [...])." };
+    // leur personnalité (fiches de la base) : comment la personne est, avec la relation
+    const persoDe = J.persosParCle(X.persos), relDe = J.indexNoms([...R.parCle.values()].map(r => [r.data.nom, r]));
     const L = liste.map(n => {
-      const r = R.parCle.get(J.cleNom(n));
-      if (!r) return `${n} : pas encore de relation (elle naît à la première vraie conversation : appelle relation avec action « noter »).`;
+      const r = relDe(n), p = persoDe(n);
+      const pTxt = p ? ` Sa personnalité : ${p}` : " Pas de fiche de personnalité : seulement son image publique et son jeu, rien d'inventé sur sa vie.";
+      if (!r) return `${n} : pas encore de relation (elle naît à la première vraie conversation : appelle relation avec action « noter »).` + pTxt;
       const c = r.data.circuit || circuitDe(n);
-      return `${r.data.nom} : ${J.motRelation(r, c, jour.slice(0, 4))}.` + ((r.data.moments || []).length ? " Derniers moments : " + r.data.moments.slice(0, 5).map(m => `${m.date} ${m.pourquoi}${m.toi || m.lui ? ` (toi ${m.toi >= 0 ? "+" : ""}${m.toi}, ${c === "WTA" ? "elle" : "lui"} ${m.lui >= 0 ? "+" : ""}${m.lui})` : ""}`).join(" ; ") + "." : "");
+      return `${r.data.nom} : ${J.motRelation(r, c, jour.slice(0, 4))}.` + ((r.data.moments || []).length ? " Derniers moments : " + r.data.moments.slice(0, 5).map(m => `${m.date} ${m.pourquoi}${m.toi || m.lui ? ` (toi ${m.toi >= 0 ? "+" : ""}${m.toi}, ${c === "WTA" ? "elle" : "lui"} ${m.lui >= 0 ? "+" : ""}${m.lui})` : ""}`).join(" ; ") + "." : "") + pTxt;
     });
-    const autres = R.autres.filter(r => liste.some(n => [r.data.a, r.data.b].some(x => J.cleNom(x) === J.cleNom(n))));
+    const vrais = liste.map(n => { const r = relDe(n); return r ? r.data.nom : n; });
+    const autres = R.autres.filter(r => vrais.some(n => [r.data.a, r.data.b].some(x => J.cleNom(x) === J.cleNom(n))));
     if (autres.length) L.push("Entre eux : " + autres.map(r => `${r.data.a} et ${r.data.b} : ${J.palier(r.data.valeur)} (${r.data.valeur})${r.data.moments[0] ? ", " + r.data.moments[0].pourquoi : ""}`).join(" ; ") + ".");
     return { texte: L.join("\n") + "\n\n" + J.REGLE_RELATIONS };
   }

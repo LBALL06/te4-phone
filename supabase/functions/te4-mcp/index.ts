@@ -341,6 +341,21 @@ const TOOLS = [
       date: { type: "string", description: "Facultatif : AAAA-MM-JJ (par défaut, la date de la partie)" }
     } },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
+  },
+  {
+    name: "classement",
+    title: "Les classements ATP et WTA",
+    description: "Le classement en vigueur à la date de la partie (celui du dernier lundi) : l'ATP vient du jeu, la WTA est recalculée par le serveur chaque lundi. Technique ou Race. Un top N (par défaut 20, 200 au plus), une tranche de rangs (de, a), ou des noms (le nom de famille seul suffit s'il est unique) : rang, pays, âge, points, et le mouvement depuis la semaine d'avant. À appeler chaque fois qu'un rang ou un nombre de points compte dans le récit (une conférence, un article, un tableau, une adversaire d'Elena) : ne jamais deviner un classement.",
+    inputSchema: { type: "object", additionalProperties: false, properties: {
+      circuit: { type: "string", enum: ["ATP", "WTA"], description: "Par défaut ATP" },
+      type: { type: "string", enum: ["technique", "race"], description: "Par défaut technique (le classement sur 52 semaines)" },
+      n: { type: "integer", description: "Le top N (par défaut 20, 200 au plus)" },
+      de: { type: "integer", description: "Facultatif : à partir de ce rang" },
+      a: { type: "integer", description: "Facultatif : jusqu'à ce rang" },
+      noms: { type: "array", items: { type: "string" }, description: "Facultatif : des noms (au lieu d'un top)" },
+      date: { type: "string", description: "Facultatif : AAAA-MM-JJ, pour un classement passé (par défaut, la date de la partie)" }
+    } },
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
   }
 ];
 
@@ -1079,7 +1094,8 @@ J.brief = function (C) {
     L.push(""); L.push("SUR LE SITE :");
     if (site.enLice.length) L.push(`- Encore en lice : ${site.enLice.map(x => x.nom).join(", ")}.`);
     const relDe = j => C.relations ? C.relations.parCle.get(J.cleNom(j.nom)) : null, an = C.date.slice(0, 4);
-    if (croiser.length) L.push(`- À croiser aujourd'hui (des idées, pas des obligations ; jamais en décor) : ${croiser.map(j => j.nom + (relDe(j) ? ` : ${J.motRelation(relDe(j), j.circuit, an)}${j.aimeParler ? " ; elle aime bien te parler : un peu de conversation, sans aller plus loin" : ""}` : j.cercle && j.cercle !== "autre" ? ` (${j.cercle}${j.aimeParler ? ", elle aime bien te parler : un peu de conversation, sans aller plus loin" : ""})` : "")).join(" ; ")}.`);
+    const perso = j => { const p = C.persoDe ? C.persoDe(j.nom) : null; return p ? ` [sa personnalité : ${p.replace(/\.$/, "")}]` : ""; };
+    if (croiser.length) L.push(`- À croiser aujourd'hui (des idées, pas des obligations ; jamais en décor) : ${croiser.map(j => j.nom + (relDe(j) ? ` : ${J.motRelation(relDe(j), j.circuit, an)}${j.aimeParler ? " ; elle aime bien te parler : un peu de conversation, sans aller plus loin" : ""}` : j.cercle && j.cercle !== "autre" ? ` (${j.cercle}${j.aimeParler ? ", elle aime bien te parler : un peu de conversation, sans aller plus loin" : ""})` : "") + perso(j)).join(" ; ")}.`);
     // les relations qui comptent parmi les gens du site (amis, ou une tension), et les liens entre eux
     if (C.relations) {
       const vus = new Set(croiser.map(j => J.cleNom(j.nom)));
@@ -1454,6 +1470,18 @@ J.heuresDuJour = function (resultats, grille, defaut) {
 const J = globalThis.__TE4J;
 // un nom réduit au prénom et au nom de famille (« Dominic Stephan Stricker » = « Dominic Stricker »)
 J.cleNom = n => { const m = J.slug(n).split("-").filter(Boolean); return m.length > 1 ? m[0] + "|" + m[m.length - 1] : m.join(""); };
+// une recherche par nom : exact (cleNom), sinon par le nom de famille s'il n'y a qu'une personne qui le porte
+J.indexNoms = function (paires, strict) {
+  const M = new Map(), fam = new Map();
+  for (const [nom, v] of paires) {
+    if (!nom) continue;
+    const k = J.cleNom(nom); M.set(k, v);
+    const f = k.split("|").slice(-1)[0];
+    fam.set(f, fam.has(f) && fam.get(f) !== v ? null : v);
+  }
+  // strict : le nom de famille seul ne sert que si on n'a donné qu'un mot
+  return nom => { const k = J.cleNom(nom); return M.has(k) ? M.get(k) : strict && k.includes("|") ? null : (fam.get(k.split("|").slice(-1)[0]) || null); };
+};
 
 J.VILLE_LIEU = { "Roland-Garros": "Paris", "Queen’s": "Londres", "Queen's": "Londres", "Wimbledon": "Londres", "US Open": "New York", "US OPEN": "New York",
   "The Tennis Invitational (sur invitation)": "Londres", "Washington DC": "Washington", "Hamburg": "Hambourg", "Monte-Carlo": "Monaco" };
@@ -1622,7 +1650,7 @@ J.nouvelleJournee = async function (code, args, rpc) {
     exclusSite: [noms.joueur].filter(Boolean),
     matchsRecents: matchsPasses.filter(m => !journees.some(j => (j.remarquables || []).includes(m.id))).sort((a, b) => (b.ordre || 0) - (a.ordre || 0)).slice(0, 24),
     aFaireTE4: par("a-faire-te4").map(f => f.data), programmeTexte, odjDemainTexte, joueurIci, wtaSecours, nouvellesTop75, retraitesWTA, nouvellesTop200, nouveauxTop75ATP,
-    anonymat: ANO, relations: REL ? REL.R : null, relNouveaux: REL ? REL.nouveaux : [], relNotes: REL ? REL.notesLues : []
+    anonymat: ANO, persoDe: J.persosParCle ? J.persosParCle(X.persos, true) : (() => null), relations: REL ? REL.R : null, relNouveaux: REL ? REL.nouveaux : [], relNotes: REL ? REL.notesLues : []
   };
   const b = J.brief(C);
   // les tensions et les amitiés de la vie du circuit entrent dans les liens « entre eux » (13-relations.js)
@@ -2802,6 +2830,9 @@ J.motRelation = (r, circuit, annee) => {
 
 // ---------- l'outil relation ----------
 J.REGLE_RELATIONS = "Les relations (pour toi, jamais dans le récit : ni chiffre ni « jauge ») : « toi » = ce que l'utilisateur pense de la personne, « lui/elle » = ce qu'elle pense de lui ; le palier dit combien, la fiche de personnalité dit comment elle le montre. Ce que l'utilisateur montre, c'est lui qui le décide dans le chat : jamais une attitude de sa part tirée de son chiffre. Un « toi » bas reste privé : la personne ne le sait pas, rien ne se voit, jamais de croisement gênant ; il ne la cherche pas, c'est tout. Une tension ne vient que d'un « lui/elle » bas, avec une vraie raison. Une relation qui naît : « toi » 55, « lui/elle » calculé. Note chaque vrai moment (conversation, geste, ce qu'il dit d'eux en conférence, un message, un incident en match, une soirée, une équipe finie ensemble : +1 ou +2) avec noter : ±1 petit moment, ±2 ou 3 vrai moment, ±5 grand moment (rare), toujours une raison. Un simple salut ne compte pas. Chacun pense d'abord à sa carrière : pas de drame tous les jours.";
+// les fiches de personnalité, par nom (le nom de famille seul marche aussi s'il n'y a qu'une personne)
+J.persosParCle = (persos, strict) => J.indexNoms((persos || []).filter(p => p && p.nom).map(p => [p.nom, String(p.texte || "").trim()]), strict);
+
 J.outilRelation = async function (code, args, rpc) {
   const X = await rpc("gpt_relations_lire", { code });
   const R = J.relationsDe(X.fiches || []), jour = /^\d{4}-\d{2}-\d{2}$/.test(String(args.date || "")) ? args.date : String(X.jour).slice(0, 10);
@@ -2818,13 +2849,17 @@ J.outilRelation = async function (code, args, rpc) {
   if (action === "lire") {
     const liste = [].concat(args.noms || [], args.nom ? [args.nom] : []).map(String).filter(Boolean);
     if (!liste.length) return { texte: "Donne un ou plusieurs noms (noms: [...])." };
+    // leur personnalité (fiches de la base) : comment la personne est, avec la relation
+    const persoDe = J.persosParCle(X.persos), relDe = J.indexNoms([...R.parCle.values()].map(r => [r.data.nom, r]));
     const L = liste.map(n => {
-      const r = R.parCle.get(J.cleNom(n));
-      if (!r) return `${n} : pas encore de relation (elle naît à la première vraie conversation : appelle relation avec action « noter »).`;
+      const r = relDe(n), p = persoDe(n);
+      const pTxt = p ? ` Sa personnalité : ${p}` : " Pas de fiche de personnalité : seulement son image publique et son jeu, rien d'inventé sur sa vie.";
+      if (!r) return `${n} : pas encore de relation (elle naît à la première vraie conversation : appelle relation avec action « noter »).` + pTxt;
       const c = r.data.circuit || circuitDe(n);
-      return `${r.data.nom} : ${J.motRelation(r, c, jour.slice(0, 4))}.` + ((r.data.moments || []).length ? " Derniers moments : " + r.data.moments.slice(0, 5).map(m => `${m.date} ${m.pourquoi}${m.toi || m.lui ? ` (toi ${m.toi >= 0 ? "+" : ""}${m.toi}, ${c === "WTA" ? "elle" : "lui"} ${m.lui >= 0 ? "+" : ""}${m.lui})` : ""}`).join(" ; ") + "." : "");
+      return `${r.data.nom} : ${J.motRelation(r, c, jour.slice(0, 4))}.` + ((r.data.moments || []).length ? " Derniers moments : " + r.data.moments.slice(0, 5).map(m => `${m.date} ${m.pourquoi}${m.toi || m.lui ? ` (toi ${m.toi >= 0 ? "+" : ""}${m.toi}, ${c === "WTA" ? "elle" : "lui"} ${m.lui >= 0 ? "+" : ""}${m.lui})` : ""}`).join(" ; ") + "." : "") + pTxt;
     });
-    const autres = R.autres.filter(r => liste.some(n => [r.data.a, r.data.b].some(x => J.cleNom(x) === J.cleNom(n))));
+    const vrais = liste.map(n => { const r = relDe(n); return r ? r.data.nom : n; });
+    const autres = R.autres.filter(r => vrais.some(n => [r.data.a, r.data.b].some(x => J.cleNom(x) === J.cleNom(n))));
     if (autres.length) L.push("Entre eux : " + autres.map(r => `${r.data.a} et ${r.data.b} : ${J.palier(r.data.valeur)} (${r.data.valeur})${r.data.moments[0] ? ", " + r.data.moments[0].pourquoi : ""}`).join(" ; ") + ".");
     return { texte: L.join("\n") + "\n\n" + J.REGLE_RELATIONS };
   }
@@ -3004,6 +3039,61 @@ J.anonymatDuJour = async function (code, date, rpc) {
   return { valeur: A.valeur, texte: J.anoTexte(A, compte) };
 };
 }
+// --- 15-classement.js ---
+{
+// TE4 2.0 — l'outil « classement » : le classement en vigueur à la date de la partie (ou à une date donnée).
+// L'ATP vient du jeu (les CSV importés chaque lundi) ; la WTA, du serveur (recalculée chaque lundi).
+// Un top N, une tranche de rangs, ou des noms (le nom de famille seul suffit s'il n'y a qu'une personne).
+const J = globalThis.__TE4J;
+
+J.CL = { nDefaut: 20, nMax: 200, nomsMax: 30, vieuxJoursATP: 22 };
+
+J.ptsFr = n => n == null ? "" : String(Math.round(+n)).replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " pts";
+J.mouvement = function (l) {
+  if (l.avant == null) return "nouveau";
+  const d = l.avant - l.rang;
+  return d > 0 ? `+${d}` : d < 0 ? `−${-d}` : "=";
+};
+J.ligneClassement = function (l, avecMouvement) {
+  const qui = [l.pays, l.age ? l.age + " ans" : ""].filter(Boolean).join(", ");
+  return `${l.rang}. ${l.nom}${qui ? " (" + qui + ")" : ""} ${J.ptsFr(l.points)}${avecMouvement ? ` [${J.mouvement(l)}]` : ""}`;
+};
+
+J.outilClassement = async function (code, args, rpc) {
+  const circuit = String(args.circuit || "ATP").toUpperCase() === "WTA" ? "WTA" : "ATP";
+  const sorte = /race/i.test(String(args.type || "")) ? "race" : "technique";
+  const le = /^\d{4}-\d{2}-\d{2}$/.test(String(args.date || "")) ? args.date : null;
+  const X = await rpc("gpt_classement", { code, circuit, sorte, le });
+  const jour = String(X.jour).slice(0, 10), lignes = X.lignes || [];
+  const nomC = `${circuit === "WTA" ? "WTA" : "ATP"}${sorte === "race" ? " Race" : ""}`;
+  if (!X.date || !lignes.length) return { texte: `Pas de classement ${nomC} dans la base${le ? " au " + J.dateLongue(le) : ""}.` };
+
+  const L = [];
+  // la WTA, c'est le serveur (pas de nouveau classement pendant un Grand Chelem) ; l'ATP vient du jeu : trois semaines sans import, c'est un oubli
+  const vieux = circuit === "ATP" && J.joursEntre(X.date, le || jour) >= J.CL.vieuxJoursATP;
+  L.push(`Classement ${nomC} du ${J.dateLongue(X.date)}${X.avant ? ` (entre crochets : le mouvement depuis celui du ${J.dateLongue(X.avant)})` : ""}.` +
+    (vieux && !le ? " C'est le dernier importé du jeu : il a pu bouger depuis (une ligne hors-jeu à Lucas pour qu'il importe ses CSV)." : ""));
+
+  const noms = [].concat(args.noms || [], args.nom ? [args.nom] : []).map(String).map(s => s.trim()).filter(Boolean).slice(0, J.CL.nomsMax);
+  if (noms.length) {
+    const trouve = J.indexNoms(lignes.map(l => [l.nom, l]));
+    for (const n of noms) {
+      const l = trouve(n);
+      L.push(l ? J.ligneClassement(l, !!X.avant) : `${n} : pas dans les ${lignes.length} classé${circuit === "WTA" ? "e" : ""}s de ce classement (hors classement, ou le nom est écrit autrement).`);
+    }
+  } else {
+    let de = Math.max(1, Math.round(+args.de || 1));
+    let a = Math.round(+args.a || 0) || (de + Math.min(J.CL.nMax, Math.max(1, Math.round(+args.n || J.CL.nDefaut))) - 1);
+    if (a < de) [de, a] = [a, de];
+    a = Math.min(a, de + J.CL.nMax - 1);
+    const t = lignes.filter(l => l.rang >= de && l.rang <= a);
+    if (!t.length) L.push(`Aucun rang entre ${de} et ${a} (le classement va jusqu'au ${lignes[lignes.length - 1].rang}e).`);
+    for (const l of t) L.push(J.ligneClassement(l, !!X.avant));
+  }
+  L.push("", "Pour toi : un classement se publie le lundi ; dans le récit, on le cite comme le monde le connaît ce jour-là (le téléphone l'affiche aussi), sans jamais parler de base ni de serveur.");
+  return { texte: L.join("\n"), date: X.date };
+};
+}
 // ==== FIN DU BRIEF ====
 
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "POST, GET, OPTIONS, DELETE", "Access-Control-Allow-Headers": "*", "Access-Control-Expose-Headers": "Mcp-Session-Id" };
@@ -3033,6 +3123,7 @@ async function callTool(code, name, args) {
   if (name === "simulerMatch") return await globalThis.__TE4J.simulerMatch(code, args, rpc);
   if (name === "relation") return await globalThis.__TE4J.outilRelation(code, args, rpc);
   if (name === "anonymat") return await globalThis.__TE4J.outilAnonymat(code, args, rpc);
+  if (name === "classement") return await globalThis.__TE4J.outilClassement(code, args, rpc);
   throw new Error("outil inconnu : " + name);
 }
 

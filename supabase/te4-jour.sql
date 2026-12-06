@@ -44,6 +44,8 @@ begin
     'noteRelations', (select n.data from public.carnet n where n.collection = 'notes' and n.id = 'relations'),
     -- les noms qui ont une fiche de personnalité (une joueuse qui entre dans le top 75 sans fiche : Claude l'écrit)
     'personnalites', coalesce((select jsonb_agg(split_part(f.titre, ' — ', 1)) from public.base_fiches f where f.type = 'personnalite'), '[]'::jsonb),
+    -- leur personnalité (pour « À croiser » : comment la personne est, sans aller chercher)
+    'persos', coalesce((select jsonb_agg(jsonb_build_object('nom', split_part(f.titre, ' — ', 1), 'texte', left(f.texte, 400))) from public.base_fiches f where f.type = 'personnalite'), '[]'::jsonb),
     'actu', coalesce((select jsonb_agg(jsonb_build_object('quand', a.quand, 'titre', a.titre) order by a.quand)
         from public.base_actu a where a.quand like jour::text || '%'), '[]'::jsonb)
   ) into r;
@@ -106,3 +108,33 @@ revoke all on function public.gpt_jour_ecrire(text, date, jsonb, jsonb, jsonb, t
 grant execute on function public.gpt_jour_contexte(text, date, date) to anon, authenticated;
 grant execute on function public.gpt_jour_matchs(text, text[]) to anon, authenticated;
 grant execute on function public.gpt_jour_ecrire(text, date, jsonb, jsonb, jsonb, text) to anon, authenticated;
+
+-- l'outil classement (6 déc. 2026) : le dernier classement publié à la date de la partie (ATP du jeu, WTA du serveur), technique ou Race
+drop function if exists public.gpt_classement(text, text, text);
+create or replace function public.gpt_classement(code text, circuit text default 'ATP', sorte text default 'technique', le date default null)
+returns jsonb
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  jour date;
+  d date;
+  dp date;
+begin
+  if not exists (select 1 from prive.cle k where k.valeur = code) then
+    raise exception 'code faux' using errcode = '28000';
+  end if;
+  select coalesce((s.data->>'date')::date, current_date) into jour from public.carnet s where s.collection = 'save' and s.id = 'state';
+  jour := coalesce(jour, current_date);
+  -- le classement en vigueur au jour de la partie (ou à la date demandée)
+  select max(c.date) into d from public.base_classements c where c.circuit = gpt_classement.circuit and c.type = sorte and c.date <= coalesce(le, jour);
+  select max(c.date) into dp from public.base_classements c where c.circuit = gpt_classement.circuit and c.type = sorte and c.date < d;
+  return jsonb_build_object('jour', jour, 'date', d, 'avant', dp,
+    'lignes', coalesce((select jsonb_agg(jsonb_build_object('rang', c.rang, 'nom', c.nom, 'points', c.points, 'pays', j.pays, 'age', j.age,
+        'avant', (select p.rang from public.base_classements p where p.circuit = c.circuit and p.type = c.type and p.date = dp and p.nom = c.nom limit 1)) order by c.rang)
+      from public.base_classements c left join public.base_joueurs j on j.id = c.joueur_id
+      where c.circuit = gpt_classement.circuit and c.type = sorte and c.date = d), '[]'::jsonb));
+end;
+$$;
+revoke all on function public.gpt_classement(text, text, text, date) from public;
+grant execute on function public.gpt_classement(text, text, text, date) to anon, authenticated;
