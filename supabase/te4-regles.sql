@@ -30,9 +30,16 @@ as $$
 declare
   r jsonb;
   sujets text[];
+  prenom text;
+  q text := btrim(coalesce(question, ''));
 begin
   if not exists (select 1 from prive.cle k where k.valeur = code) then
     raise exception 'code faux' using errcode = '28000';
+  end if;
+  -- « ma compagne » : les sources disent son prénom (fiche noms) ; le mot « compagne » seul ramènerait les fiches écrites sans nom
+  select lower(f.data->>'partenaireCourt') into prenom from public.base_fiches f where f.id = 'noms';
+  if prenom is not null and q ~ 'compagne' then
+    mots := array(select distinct case when w ~ '^compagne' then prenom else w end from unnest(mots) w);
   end if;
   select coalesce(array_agg(distinct e.key), '{}') into sujets
   from public.base_fiches rf, jsonb_each(rf.data->'sujets') e, jsonb_array_elements_text(e.value) t
@@ -53,9 +60,14 @@ begin
     select f.id, sum(case when f.v @@ idf.tq then idf.poids else 0 end) + 0.6 * sum(case when f.vt @@ idf.tq then idf.poids else 0 end) as sc
     from f cross join idf group by f.id
   ), c as (
-    select f.*, coalesce(s.sc, 0) + 0.25 * cardinality(array(select unnest(f.tags) intersect select unnest(sujets))) as score
+    -- une question qui commence par un repère (« TENNIS ET MONDE § 3 », « MATCHS ET MÉDIAS § 3 ter ») : cette section d'abord
+    select f.*, coalesce(s.sc, 0) + 0.25 * cardinality(array(select unnest(f.tags) intersect select unnest(sujets)))
+           + case when q like '%§%' and q ~ ('^' || regexp_replace(lower(extensions.unaccent(split_part(coalesce(f.data->>'repere', ''), ' — ', 1))), '([.*+?^${}()|\[\]\\])', '\\\1', 'g') || '([^a-z0-9]|$)')
+                  and coalesce(f.data->>'repere', '') like '%§%' then 5 else 0 end as score
     from f left join s on s.id = f.id
     where coalesce(s.sc, 0) > 0 or f.tags && sujets
+       or (q like '%§%' and q ~ ('^' || regexp_replace(lower(extensions.unaccent(split_part(coalesce(f.data->>'repere', ''), ' — ', 1))), '([.*+?^${}()|\[\]\\])', '\\\1', 'g') || '([^a-z0-9]|$)')
+           and coalesce(f.data->>'repere', '') like '%§%')
   )
   select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'type', c.type, 'titre', c.titre, 'repere', c.data->>'repere', 'texte', c.texte,
                                                'score', round(c.score::numeric, 3)) order by c.score desc), '[]'::jsonb)
