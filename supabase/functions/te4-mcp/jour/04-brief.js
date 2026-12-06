@@ -73,15 +73,17 @@ J.aCroiser = function (C, site) {
   for (const h of (C.croisesHistorique || []).filter(h => h.date < C.date && J.joursEntre(h.date, C.date) <= 4)) for (const n of h.noms) recents.set(n, (recents.get(n) || 0) + 1);
   // avec les relations (13-relations.js), le poids vient des deux jauges ; sinon, du cercle
   const rel = j => C.relations ? C.relations.parCle.get(J.cleNom(j.nom)) : null;
-  const poidsRel = r => { const v = Math.max(r.data.toi == null ? 0 : r.data.toi, r.data.lui); return v >= 85 ? 10 : v >= 70 ? 5 : v >= 58 ? 2.5 : v >= 45 ? 1 : 0.8; };
+  // un « toi » bas reste privé : il ne la cherche pas (moins de croisements), jamais de croisement gênant
+  const poidsRel = r => { const v = Math.max(r.data.toi == null ? 0 : r.data.toi, r.data.lui); return (v >= 85 ? 10 : v >= 70 ? 5 : v >= 58 ? 2.5 : v >= 45 ? 1 : 0.8) * (J.toiPrive && J.toiPrive(r.data) ? 0.4 : 1); };
   const poids = j => (rel(j) ? poidsRel(rel(j)) : j.cercle === "proche" ? 10 : j.cercle === "copain" ? 5 : j.cercle === "connaissance" ? 2 : 1) * (j.francais ? 1.5 : 1) * (j.aimeParler ? 1.6 : 1);
   const ici = x => presents.has(J.norm(x.nom)) || partisRecents.has(J.norm(x.nom));
   const candidats = cercles.filter(j => ici(j) || j.toujoursLa);
   // les présents avec une vraie relation (amis, ou une tension) entrent aussi dans le tirage
   for (const x of site.enLice.concat(site.partis.filter(p => (C.derniersTours || []).includes(p.tour)))) {
     const r = rel(x); if (!r || candidats.some(j => J.norm(j.nom) === J.norm(x.nom))) continue;
-    const v = Math.max(r.data.toi == null ? 0 : r.data.toi, r.data.lui), m = Math.min(r.data.toi == null ? 100 : r.data.toi, r.data.lui);
-    if (v >= 58 || m <= 44) candidats.push({ nom: x.nom, cercle: "relation", circuit: x.circuit });
+    const v = Math.max(r.data.toi == null ? 0 : r.data.toi, r.data.lui);
+    // une tension ne vient que de ce que la personne pense de lui (« lui/elle » bas), jamais de son avis privé
+    if ((v >= 58 && !(J.toiPrive && J.toiPrive(r.data))) || r.data.lui <= 44) candidats.push({ nom: x.nom, cercle: "relation", circuit: x.circuit });
   }
   const autres = site.enLice.filter(x => !candidats.some(j => J.norm(j.nom) === J.norm(x.nom)) && !cercles.some(j => J.norm(j.nom) === J.norm(x.nom))).map(x => ({ nom: x.nom, cercle: "autre", circuit: x.circuit }));
   const pool = candidats.concat(autres);
@@ -141,7 +143,14 @@ J.vieDuCircuit = function (C) {
       case "entraineur": { const j = pick(r.random() < 0.5 ? wta : atp, top); if (j) ev = { sujet: j.nom, titre: `${j.nom} se sépare de son entraîneur` }; break; }
       case "vie-publique": { const j = pick(r.random() < 0.5 ? wta : atp, j2 => j2.rang <= 60); if (j) { const w = wta.includes(j); const v = w ? r.choice(["annonce ses fiançailles", "s'est mariée", "annonce une grossesse"]) : r.choice(["annonce ses fiançailles", "s'est marié", "annonce qu'il va être papa"]); ev = { sujet: j.nom, titre: `${j.nom} ${v}`, effet: v === "annonce une grossesse" ? "pause" : null, semaines: v === "annonce une grossesse" ? 52 : undefined }; } break; }
       case "incident": { const enLice = (C.siteEnLice || []).filter(x => !exclus.has(x)); if (enLice.length) { const n = r.choice(enLice); ev = { sujet: n, titre: `Incident pendant le match de ${n}`, note: "avec l'arbitre, le public ou une poignée de main ; jamais ses propres matchs (le jeu)" }; } break; }
-      case "tension": { const a = pick(atp.concat(wta), top), b = a && pick((atp.includes(a) ? atp : wta).filter(x => x.nom !== a.nom), top); if (a && b) ev = { sujet: a.nom, titre: `${a.nom} et ${b.nom} se répondent par médias interposés` }; break; }
+      case "tension": { const a = pick(atp.concat(wta), top), b = a && pick((atp.includes(a) ? atp : wta).filter(x => x.nom !== a.nom), top); if (a && b) ev = { sujet: a.nom, titre: `${a.nom} et ${b.nom} se répondent par médias interposés`, lien: { a: a.nom, b: b.nom, ecart: -(4 + r.randrange(0, 5)), pourquoi: (wta.includes(a) ? "elles" : "ils") + " se sont répondu par médias interposés" } }; break; }
+      case "amitie": {
+        // deux joueurs (ou deux joueuses) qui se rapprochent : souvent du même pays
+        const lst = r.random() < 0.5 ? atp : wta, a = pick(lst, j2 => j2.rang <= 80);
+        if (a) { const meme = lst.filter(x => x.nom !== a.nom && x.rang <= 120 && a.pays && x.pays === a.pays && !deja.has(x.nom)); const b = meme.length && r.random() < 0.6 ? r.choice(meme) : pick(lst.filter(x => x.nom !== a.nom), j2 => j2.rang <= 120);
+          if (b) { const k = r.choice(["entrainement", "double", "soiree"]); const t = { entrainement: `${a.nom} et ${b.nom} s'entraînent ensemble cette semaine`, double: `${a.nom} et ${b.nom} font équipe en double`, soiree: `${a.nom} et ${b.nom}, de plus en plus proches en dehors du court` }[k];
+            ev = { sujet: a.nom, titre: t, lien: { a: a.nom, b: b.nom, ecart: 3 + r.randrange(0, 4), pourquoi: (lst === wta ? { entrainement: "elles se sont entraînées ensemble", double: "elles ont fait équipe en double", soiree: "elles se sont rapprochées en dehors du court" } : { entrainement: "ils se sont entraînés ensemble", double: "ils ont fait équipe en double", soiree: "ils se sont rapprochés en dehors du court" })[k] } }; } }
+        break; }
       case "debat": ev = { sujet: "debat-" + C.date, titre: `Le débat du moment : ${r.choice(J.SUJETS_DEBAT)}` }; break;
       case "exhibition": ev = { sujet: "exhib-" + C.date, titre: `Nouvelle exhibition annoncée : ${r.choice(J.SUJETS_EXHIB)}`, note: "une invitation pour lui ou pour elle serait un autre UE" }; break;
       case "declaration": { const j = pick(atp.concat(wta), top); if (j) ev = { sujet: j.nom, titre: `La phrase de ${j.nom} qui fait réagir`, note: "dans l'esprit de sa fiche, jamais une accusation grave d'un vrai joueur" }; break; }
@@ -213,7 +222,7 @@ J.brief = function (C) {
     const vides = [...C.relations.parCle.values()].filter(r => r.data.toi == null).map(r => r.data.nom);
     if (vides.length) { L.push(""); L.push(`CE SOIR, UNE LIGNE HORS-JEU : dans la note « Relations » de son téléphone, son chiffre est à remplir pour ${vides.slice(0, 12).join(", ")}${vides.length > 12 ? ` et ${vides.length - 12} autres` : ""}.`); }
   }
-  if ((C.relNouveaux || []).length) { L.push(""); L.push(`NOUVEAUX DANS LE TOP 100 (leur ligne est dans la note « Relations », neutre des deux côtés : 50) : ${C.relNouveaux.map(({ r, rang, circuit }) => `${r.data.nom} (${circuit} ${rang}e)`).join(", ")}.`); }
+  if ((C.relNouveaux || []).length) { L.push(""); L.push(`NOUVEAUX DANS LE TOP 100 (leur ligne est dans la note « Relations » : ton chiffre part de 55, le leur est calculé) : ${C.relNouveaux.map(({ r, rang, circuit }) => `${r.data.nom} (${circuit} ${rang}e, ${J.palier(r.data.lui)})`).join(", ")}.`); }
   if ((C.nouveauxTop75ATP || []).length) { L.push(""); L.push(`DANS LE TOP 75 ATP, SANS FICHE DE PERSONNALITÉ (classement de la semaine) : ${C.nouveauxTop75ATP.map(l => `${l.nom} (${l.rang}e)`).join(", ")} : seulement leur image publique et leur jeu, rien d'inventé sur leur vie (Claude écrit leur fiche au prochain point).`); }
   if ((C.nouvellesTop200 || []).length) { L.push(""); L.push(`NOUVELLES DANS LE TOP 200 WTA (classement du jour, une première) : ${C.nouvellesTop200.map(l => `${l.nom} (${l.rang}e${l.age ? ", " + l.age + " ans" : ""}${l.pays ? ", " + l.pays : ""})`).join(", ")} : une ligne dans les nouvelles du circuit si ça a du sens (une jeune qui perce), rien d'inventé sur leur vie.`); }
   if ((C.nouvellesTop75 || []).length) { L.push(""); L.push(`DANS LE TOP 75 WTA, SANS FICHE DE PERSONNALITÉ (classement du jour) : ${C.nouvellesTop75.map(l => `${l.nom} (${l.rang}e)`).join(", ")} : seulement leur image publique et leur jeu, rien d'inventé sur leur vie (Claude écrit leur fiche).`); }
@@ -242,7 +251,7 @@ J.brief = function (C) {
     // les relations qui comptent parmi les gens du site (amis, ou une tension), et les liens entre eux
     if (C.relations) {
       const vus = new Set(croiser.map(j => J.cleNom(j.nom)));
-      const notables = site.enLice.concat(site.partis).filter(x => !vus.has(J.cleNom(x.nom))).map(x => ({ x, r: relDe(x) })).filter(({ r }) => r && (Math.max(r.data.toi == null ? 0 : r.data.toi, r.data.lui) >= 70 || Math.min(r.data.toi == null ? 100 : r.data.toi, r.data.lui) <= 44));
+      const notables = site.enLice.concat(site.partis).filter(x => !vus.has(J.cleNom(x.nom))).map(x => ({ x, r: relDe(x) })).filter(({ r }) => r && ((Math.max(r.data.toi == null ? 0 : r.data.toi, r.data.lui) >= 70 && !(J.toiPrive && J.toiPrive(r.data))) || r.data.lui <= 44));
       const uniq = [...new Map(notables.map(n => [J.cleNom(n.x.nom), n])).values()].slice(0, 8);
       if (uniq.length) L.push(`- Tes relations qui comptent, ici : ${uniq.map(({ x, r }) => `${x.nom} : ${J.motRelation(r, x.circuit, an)}`).join(" ; ")}.`);
       const presentsTous = new Set(site.enLice.concat(site.partis).map(x => J.cleNom(x.nom)));

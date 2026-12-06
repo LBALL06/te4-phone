@@ -170,6 +170,16 @@ J.nouvelleJournee = async function (code, args, rpc) {
     relations: REL ? REL.R : null, relNouveaux: REL ? REL.nouveaux : [], relNotes: REL ? REL.notesLues : []
   };
   const b = J.brief(C);
+  // les tensions et les amitiés de la vie du circuit entrent dans les liens « entre eux » (13-relations.js)
+  if (REL && J.lienEntreEux) {
+    const liens = b.journee.circuit.filter(e => e.lien);
+    for (const e of liens) { const r = J.lienEntreEux(REL.R, e.lien.a, e.lien.b, e.lien.ecart, e.lien.pourquoi, date, "circuit"); REL.fiches = REL.fiches.filter(f => f.id !== r.id).concat([J.ficheAutres(r)]); }
+    if (liens.length) {
+      const clWd = classementsOut.filter(l => l.type === "technique" && l.date === date);
+      const txt = J.texteNoteRelations(REL.R, (X.classementATP || []).filter(l => l.rang <= 100), (clWd.length ? clWd : X.classementWTA || []).filter(l => l.rang <= 100), date);
+      if (txt !== REL.R.note.txt) { REL.R.note.txt = txt; REL.note = txt; REL.fiches = REL.fiches.filter(f => f.id !== "relations-note").concat([{ id: "relations-note", type: "relations-note", titre: "La note Relations (dernier texte écrit par le serveur)", data: REL.R.note }]); }
+    }
+  }
   // les nouvelles du circuit apparaissent dans le téléphone, dans la journée
   b.journee.circuit.forEach((e, k) => {
     const h = 9 + Math.floor(J.h01(`TE4-ACTU|${date}|${k}`) * 11), mi = Math.floor(J.h01(`TE4-ACTU-M|${date}|${k}`) * 60);

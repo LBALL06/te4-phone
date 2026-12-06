@@ -26,10 +26,12 @@ begin
     'fiches', coalesce((select jsonb_agg(jsonb_build_object('id', f.id, 'type', f.type, 'data', f.data))
         from public.base_fiches f where f.type in ('relation', 'relation-autres', 'relations-note', 'noms')), '[]'::jsonb),
     'note', (select n.data from public.carnet n where n.collection = 'notes' and n.id = 'relations'),
-    'classementATP', coalesce((select jsonb_agg(jsonb_build_object('nom', c.nom, 'rang', c.rang) order by c.rang)
-        from public.base_classements c where c.circuit = 'ATP' and c.type = 'technique' and c.date = da and c.rang <= 100), '[]'::jsonb),
-    'classementWTA', coalesce((select jsonb_agg(jsonb_build_object('nom', c.nom, 'rang', c.rang) order by c.rang)
-        from public.base_classements c where c.circuit = 'WTA' and c.type = 'technique' and c.date = dw and c.rang <= 100), '[]'::jsonb));
+    'classementATP', coalesce((select jsonb_agg(jsonb_build_object('nom', c.nom, 'rang', c.rang, 'pays', j.pays) order by c.rang)
+        from public.base_classements c left join public.base_joueurs j on j.id = c.joueur_id
+        where c.circuit = 'ATP' and c.type = 'technique' and c.date = da and c.rang <= 100), '[]'::jsonb),
+    'classementWTA', coalesce((select jsonb_agg(jsonb_build_object('nom', c.nom, 'rang', c.rang, 'pays', j.pays) order by c.rang)
+        from public.base_classements c left join public.base_joueurs j on j.id = c.joueur_id
+        where c.circuit = 'WTA' and c.type = 'technique' and c.date = dw and c.rang <= 100), '[]'::jsonb));
 end;
 $$;
 

@@ -822,15 +822,17 @@ J.aCroiser = function (C, site) {
   for (const h of (C.croisesHistorique || []).filter(h => h.date < C.date && J.joursEntre(h.date, C.date) <= 4)) for (const n of h.noms) recents.set(n, (recents.get(n) || 0) + 1);
   // avec les relations (13-relations.js), le poids vient des deux jauges ; sinon, du cercle
   const rel = j => C.relations ? C.relations.parCle.get(J.cleNom(j.nom)) : null;
-  const poidsRel = r => { const v = Math.max(r.data.toi == null ? 0 : r.data.toi, r.data.lui); return v >= 85 ? 10 : v >= 70 ? 5 : v >= 58 ? 2.5 : v >= 45 ? 1 : 0.8; };
+  // un « toi » bas reste privé : il ne la cherche pas (moins de croisements), jamais de croisement gênant
+  const poidsRel = r => { const v = Math.max(r.data.toi == null ? 0 : r.data.toi, r.data.lui); return (v >= 85 ? 10 : v >= 70 ? 5 : v >= 58 ? 2.5 : v >= 45 ? 1 : 0.8) * (J.toiPrive && J.toiPrive(r.data) ? 0.4 : 1); };
   const poids = j => (rel(j) ? poidsRel(rel(j)) : j.cercle === "proche" ? 10 : j.cercle === "copain" ? 5 : j.cercle === "connaissance" ? 2 : 1) * (j.francais ? 1.5 : 1) * (j.aimeParler ? 1.6 : 1);
   const ici = x => presents.has(J.norm(x.nom)) || partisRecents.has(J.norm(x.nom));
   const candidats = cercles.filter(j => ici(j) || j.toujoursLa);
   // les présents avec une vraie relation (amis, ou une tension) entrent aussi dans le tirage
   for (const x of site.enLice.concat(site.partis.filter(p => (C.derniersTours || []).includes(p.tour)))) {
     const r = rel(x); if (!r || candidats.some(j => J.norm(j.nom) === J.norm(x.nom))) continue;
-    const v = Math.max(r.data.toi == null ? 0 : r.data.toi, r.data.lui), m = Math.min(r.data.toi == null ? 100 : r.data.toi, r.data.lui);
-    if (v >= 58 || m <= 44) candidats.push({ nom: x.nom, cercle: "relation", circuit: x.circuit });
+    const v = Math.max(r.data.toi == null ? 0 : r.data.toi, r.data.lui);
+    // une tension ne vient que de ce que la personne pense de lui (« lui/elle » bas), jamais de son avis privé
+    if ((v >= 58 && !(J.toiPrive && J.toiPrive(r.data))) || r.data.lui <= 44) candidats.push({ nom: x.nom, cercle: "relation", circuit: x.circuit });
   }
   const autres = site.enLice.filter(x => !candidats.some(j => J.norm(j.nom) === J.norm(x.nom)) && !cercles.some(j => J.norm(j.nom) === J.norm(x.nom))).map(x => ({ nom: x.nom, cercle: "autre", circuit: x.circuit }));
   const pool = candidats.concat(autres);
@@ -890,7 +892,14 @@ J.vieDuCircuit = function (C) {
       case "entraineur": { const j = pick(r.random() < 0.5 ? wta : atp, top); if (j) ev = { sujet: j.nom, titre: `${j.nom} se sépare de son entraîneur` }; break; }
       case "vie-publique": { const j = pick(r.random() < 0.5 ? wta : atp, j2 => j2.rang <= 60); if (j) { const w = wta.includes(j); const v = w ? r.choice(["annonce ses fiançailles", "s'est mariée", "annonce une grossesse"]) : r.choice(["annonce ses fiançailles", "s'est marié", "annonce qu'il va être papa"]); ev = { sujet: j.nom, titre: `${j.nom} ${v}`, effet: v === "annonce une grossesse" ? "pause" : null, semaines: v === "annonce une grossesse" ? 52 : undefined }; } break; }
       case "incident": { const enLice = (C.siteEnLice || []).filter(x => !exclus.has(x)); if (enLice.length) { const n = r.choice(enLice); ev = { sujet: n, titre: `Incident pendant le match de ${n}`, note: "avec l'arbitre, le public ou une poignée de main ; jamais ses propres matchs (le jeu)" }; } break; }
-      case "tension": { const a = pick(atp.concat(wta), top), b = a && pick((atp.includes(a) ? atp : wta).filter(x => x.nom !== a.nom), top); if (a && b) ev = { sujet: a.nom, titre: `${a.nom} et ${b.nom} se répondent par médias interposés` }; break; }
+      case "tension": { const a = pick(atp.concat(wta), top), b = a && pick((atp.includes(a) ? atp : wta).filter(x => x.nom !== a.nom), top); if (a && b) ev = { sujet: a.nom, titre: `${a.nom} et ${b.nom} se répondent par médias interposés`, lien: { a: a.nom, b: b.nom, ecart: -(4 + r.randrange(0, 5)), pourquoi: (wta.includes(a) ? "elles" : "ils") + " se sont répondu par médias interposés" } }; break; }
+      case "amitie": {
+        // deux joueurs (ou deux joueuses) qui se rapprochent : souvent du même pays
+        const lst = r.random() < 0.5 ? atp : wta, a = pick(lst, j2 => j2.rang <= 80);
+        if (a) { const meme = lst.filter(x => x.nom !== a.nom && x.rang <= 120 && a.pays && x.pays === a.pays && !deja.has(x.nom)); const b = meme.length && r.random() < 0.6 ? r.choice(meme) : pick(lst.filter(x => x.nom !== a.nom), j2 => j2.rang <= 120);
+          if (b) { const k = r.choice(["entrainement", "double", "soiree"]); const t = { entrainement: `${a.nom} et ${b.nom} s'entraînent ensemble cette semaine`, double: `${a.nom} et ${b.nom} font équipe en double`, soiree: `${a.nom} et ${b.nom}, de plus en plus proches en dehors du court` }[k];
+            ev = { sujet: a.nom, titre: t, lien: { a: a.nom, b: b.nom, ecart: 3 + r.randrange(0, 4), pourquoi: (lst === wta ? { entrainement: "elles se sont entraînées ensemble", double: "elles ont fait équipe en double", soiree: "elles se sont rapprochées en dehors du court" } : { entrainement: "ils se sont entraînés ensemble", double: "ils ont fait équipe en double", soiree: "ils se sont rapprochés en dehors du court" })[k] } }; } }
+        break; }
       case "debat": ev = { sujet: "debat-" + C.date, titre: `Le débat du moment : ${r.choice(J.SUJETS_DEBAT)}` }; break;
       case "exhibition": ev = { sujet: "exhib-" + C.date, titre: `Nouvelle exhibition annoncée : ${r.choice(J.SUJETS_EXHIB)}`, note: "une invitation pour lui ou pour elle serait un autre UE" }; break;
       case "declaration": { const j = pick(atp.concat(wta), top); if (j) ev = { sujet: j.nom, titre: `La phrase de ${j.nom} qui fait réagir`, note: "dans l'esprit de sa fiche, jamais une accusation grave d'un vrai joueur" }; break; }
@@ -962,7 +971,7 @@ J.brief = function (C) {
     const vides = [...C.relations.parCle.values()].filter(r => r.data.toi == null).map(r => r.data.nom);
     if (vides.length) { L.push(""); L.push(`CE SOIR, UNE LIGNE HORS-JEU : dans la note « Relations » de son téléphone, son chiffre est à remplir pour ${vides.slice(0, 12).join(", ")}${vides.length > 12 ? ` et ${vides.length - 12} autres` : ""}.`); }
   }
-  if ((C.relNouveaux || []).length) { L.push(""); L.push(`NOUVEAUX DANS LE TOP 100 (leur ligne est dans la note « Relations », neutre des deux côtés : 50) : ${C.relNouveaux.map(({ r, rang, circuit }) => `${r.data.nom} (${circuit} ${rang}e)`).join(", ")}.`); }
+  if ((C.relNouveaux || []).length) { L.push(""); L.push(`NOUVEAUX DANS LE TOP 100 (leur ligne est dans la note « Relations » : ton chiffre part de 55, le leur est calculé) : ${C.relNouveaux.map(({ r, rang, circuit }) => `${r.data.nom} (${circuit} ${rang}e, ${J.palier(r.data.lui)})`).join(", ")}.`); }
   if ((C.nouveauxTop75ATP || []).length) { L.push(""); L.push(`DANS LE TOP 75 ATP, SANS FICHE DE PERSONNALITÉ (classement de la semaine) : ${C.nouveauxTop75ATP.map(l => `${l.nom} (${l.rang}e)`).join(", ")} : seulement leur image publique et leur jeu, rien d'inventé sur leur vie (Claude écrit leur fiche au prochain point).`); }
   if ((C.nouvellesTop200 || []).length) { L.push(""); L.push(`NOUVELLES DANS LE TOP 200 WTA (classement du jour, une première) : ${C.nouvellesTop200.map(l => `${l.nom} (${l.rang}e${l.age ? ", " + l.age + " ans" : ""}${l.pays ? ", " + l.pays : ""})`).join(", ")} : une ligne dans les nouvelles du circuit si ça a du sens (une jeune qui perce), rien d'inventé sur leur vie.`); }
   if ((C.nouvellesTop75 || []).length) { L.push(""); L.push(`DANS LE TOP 75 WTA, SANS FICHE DE PERSONNALITÉ (classement du jour) : ${C.nouvellesTop75.map(l => `${l.nom} (${l.rang}e)`).join(", ")} : seulement leur image publique et leur jeu, rien d'inventé sur leur vie (Claude écrit leur fiche).`); }
@@ -991,7 +1000,7 @@ J.brief = function (C) {
     // les relations qui comptent parmi les gens du site (amis, ou une tension), et les liens entre eux
     if (C.relations) {
       const vus = new Set(croiser.map(j => J.cleNom(j.nom)));
-      const notables = site.enLice.concat(site.partis).filter(x => !vus.has(J.cleNom(x.nom))).map(x => ({ x, r: relDe(x) })).filter(({ r }) => r && (Math.max(r.data.toi == null ? 0 : r.data.toi, r.data.lui) >= 70 || Math.min(r.data.toi == null ? 100 : r.data.toi, r.data.lui) <= 44));
+      const notables = site.enLice.concat(site.partis).filter(x => !vus.has(J.cleNom(x.nom))).map(x => ({ x, r: relDe(x) })).filter(({ r }) => r && ((Math.max(r.data.toi == null ? 0 : r.data.toi, r.data.lui) >= 70 && !(J.toiPrive && J.toiPrive(r.data))) || r.data.lui <= 44));
       const uniq = [...new Map(notables.map(n => [J.cleNom(n.x.nom), n])).values()].slice(0, 8);
       if (uniq.length) L.push(`- Tes relations qui comptent, ici : ${uniq.map(({ x, r }) => `${x.nom} : ${J.motRelation(r, x.circuit, an)}`).join(" ; ")}.`);
       const presentsTous = new Set(site.enLice.concat(site.partis).map(x => J.cleNom(x.nom)));
@@ -1528,6 +1537,16 @@ J.nouvelleJournee = async function (code, args, rpc) {
     relations: REL ? REL.R : null, relNouveaux: REL ? REL.nouveaux : [], relNotes: REL ? REL.notesLues : []
   };
   const b = J.brief(C);
+  // les tensions et les amitiés de la vie du circuit entrent dans les liens « entre eux » (13-relations.js)
+  if (REL && J.lienEntreEux) {
+    const liens = b.journee.circuit.filter(e => e.lien);
+    for (const e of liens) { const r = J.lienEntreEux(REL.R, e.lien.a, e.lien.b, e.lien.ecart, e.lien.pourquoi, date, "circuit"); REL.fiches = REL.fiches.filter(f => f.id !== r.id).concat([J.ficheAutres(r)]); }
+    if (liens.length) {
+      const clWd = classementsOut.filter(l => l.type === "technique" && l.date === date);
+      const txt = J.texteNoteRelations(REL.R, (X.classementATP || []).filter(l => l.rang <= 100), (clWd.length ? clWd : X.classementWTA || []).filter(l => l.rang <= 100), date);
+      if (txt !== REL.R.note.txt) { REL.R.note.txt = txt; REL.note = txt; REL.fiches = REL.fiches.filter(f => f.id !== "relations-note").concat([{ id: "relations-note", type: "relations-note", titre: "La note Relations (dernier texte écrit par le serveur)", data: REL.R.note }]); }
+    }
+  }
   // les nouvelles du circuit apparaissent dans le téléphone, dans la journée
   b.journee.circuit.forEach((e, k) => {
     const h = 9 + Math.floor(J.h01(`TE4-ACTU|${date}|${k}`) * 11), mi = Math.floor(J.h01(`TE4-ACTU-M|${date}|${k}`) * 60);
@@ -2556,7 +2575,16 @@ J.notesMatch = function (res, opts) {
 // les liens marquants entre deux autres joueurs (un chiffre, un mot, le pourquoi), pour le monde et le narrateur.
 const J = globalThis.__TE4J;
 
-J.REL = { pasMax: 5, jourMax: 8, derive: { jours: 90, haut: 60, bas: 45 }, defaut: { ATP: 55, WTA: 52 }, moments: 10 };
+J.REL = { pasMax: 5, jourMax: 8, derive: { jours: 90, haut: 60, bas: 45 }, defaut: { ATP: 55, WTA: 52 }, moments: 10, toiDepart: 55, prive: 45 };
+// le chiffre « lui / elle » d'une relation qui naît (un nouveau du top 100, une première vraie conversation) : bonne réputation, même génération,
+// des écarts modérés ; la nationalité (Français, francophones) et un peu de hasard (le même à chaque calcul). « toi » part toujours de 55.
+J.FRANCOPHONES = ["Belgique", "Suisse", "Canada", "Luxembourg", "Monaco"];
+J.luiDepart = function (nom, circuit, pays) {
+  let v = circuit === "WTA" ? 57 : 58;
+  if (pays === "France") v += 6; else if (J.FRANCOPHONES.includes(pays)) v += 2;
+  v += (parseInt(J.sha256("TE4-LUI|" + String(nom).replace(/\u00a0/g, " ")).slice(0, 8), 16) % 11) - 5;
+  return Math.max(48, Math.min(78, v));
+};
 J.PALIERS = [[90, "inséparables"], [75, "amis"], [60, "bonne entente"], [45, "cordial"], [30, "distant"], [15, "tendu"], [0, "ennemis"]];
 J.palier = v => v == null ? "à remplir" : (J.PALIERS.find(([s]) => v >= s) || J.PALIERS[J.PALIERS.length - 1])[1];
 J.borne = v => Math.max(0, Math.min(100, Math.round(v)));
@@ -2620,13 +2648,14 @@ J.deriveRelations = function (R, date) {
   return changees;
 };
 
-// les nouveaux du top 100 (le jour où le classement arrive) : leur ligne, neutre des deux côtés (50) ; l'utilisateur change son chiffre dans la note s'il veut
-J.nouveauxTop100 = function (R, classement, circuit, date, exclus) {
+// les nouveaux du top 100 (le jour où le classement arrive) : leur ligne, « toi » à 55 et « lui / elle » calculé ; l'utilisateur change son chiffre dans la note s'il veut
+J.nouveauxTop100 = function (R, classement, circuit, date, exclus, paysDe) {
   const out = [];
   for (const l of (classement || []).filter(l => l.rang <= 100)) {
     const k = J.cleNom(l.nom);
     if (R.parCle.has(k) || (exclus || []).some(n => J.cleNom(n) === k)) continue;
-    const r = J.nouvelleRelation(String(l.nom).replace(/\u00a0/g, " "), circuit, date, 50, 50, "entrée dans le top 100 (neutre)");
+    const nom = String(l.nom).replace(/\u00a0/g, " ");
+    const r = J.nouvelleRelation(nom, circuit, date, J.luiDepart(nom, circuit, l.pays || (paysDe ? paysDe(nom) : null)), J.REL.toiDepart, "entrée dans le top 100 : ton chiffre part de 55, le sien est calculé (nationalité, un peu de hasard)");
     R.parCle.set(k, r); out.push({ r, rang: l.rang });
   }
   return out;
@@ -2674,13 +2703,17 @@ J.syncNoteRelations = function (R, note, date) {
 };
 
 // pour le brief : la relation d'une personne, en une ligne
+J.toiPrive = d => d.toi != null && d.toi < J.REL.prive && d.lui >= J.REL.prive;
 J.motRelation = (r, circuit, annee) => {
-  const d = r.data, m = (d.moments || []).find(x => x.par === "récit" || x.par === "match");
-  return `${J.palier(d.lui)} (toi ${d.toi == null ? "?" : d.toi} · ${(circuit || d.circuit) === "WTA" ? "elle" : "lui"} ${d.lui})${d.derniere ? `, dernière fois le ${J.dateCourte(d.derniere, annee)}${m ? " : " + m.pourquoi : ""}` : ""}`;
+  const d = r.data, m = (d.moments || []).find(x => x.par === "récit" || x.par === "match"), il = (circuit || d.circuit) === "WTA" ? "elle" : "lui";
+  const quand = d.derniere ? `, dernière fois le ${J.dateCourte(d.derniere, annee)}${m ? " : " + m.pourquoi : ""}` : "";
+  // un « toi » bas, c'est son avis à lui, privé : la personne ne le sait pas, rien ne se voit, pas de croisement gênant
+  if (J.toiPrive(d)) return `${J.palier(d.lui)} (${il} ${d.lui}) ; ton avis à toi est plus réservé et reste privé : ${il === "elle" ? "elle" : "il"} ne le sait pas, rien ne se voit ; tu ne ${il === "elle" ? "la" : "le"} cherches pas, et si ${il === "elle" ? "elle" : "il"} te parle, tu réponds normalement, court${quand}`;
+  return `${J.palier(d.lui)} (toi ${d.toi == null ? "?" : d.toi} · ${il} ${d.lui})${quand}`;
 };
 
 // ---------- l'outil relation ----------
-J.REGLE_RELATIONS = "Les relations (pour toi, jamais dans le récit : ni chiffre ni « jauge ») : « toi » = ce que l'utilisateur pense de la personne, « lui/elle » = ce qu'elle pense de lui ; le palier dit combien, la fiche de personnalité dit comment elle le montre. Ce que l'utilisateur montre, c'est lui qui le décide dans le chat : jamais une attitude de sa part tirée de son chiffre. Note chaque vrai moment (conversation, geste, ce qu'il dit d'eux en conférence, un message, un incident en match, une soirée, une équipe finie ensemble : +1 ou +2) avec noter : ±1 petit moment, ±2 ou 3 vrai moment, ±5 grand moment (rare), toujours une raison. Un simple salut ne compte pas. Chacun pense d'abord à sa carrière : pas de drame tous les jours.";
+J.REGLE_RELATIONS = "Les relations (pour toi, jamais dans le récit : ni chiffre ni « jauge ») : « toi » = ce que l'utilisateur pense de la personne, « lui/elle » = ce qu'elle pense de lui ; le palier dit combien, la fiche de personnalité dit comment elle le montre. Ce que l'utilisateur montre, c'est lui qui le décide dans le chat : jamais une attitude de sa part tirée de son chiffre. Un « toi » bas reste privé : la personne ne le sait pas, rien ne se voit, jamais de croisement gênant ; il ne la cherche pas, c'est tout. Une tension ne vient que d'un « lui/elle » bas, avec une vraie raison. Une relation qui naît : « toi » 55, « lui/elle » calculé. Note chaque vrai moment (conversation, geste, ce qu'il dit d'eux en conférence, un message, un incident en match, une soirée, une équipe finie ensemble : +1 ou +2) avec noter : ±1 petit moment, ±2 ou 3 vrai moment, ±5 grand moment (rare), toujours une raison. Un simple salut ne compte pas. Chacun pense d'abord à sa carrière : pas de drame tous les jours.";
 J.outilRelation = async function (code, args, rpc) {
   const X = await rpc("gpt_relations_lire", { code });
   const R = J.relationsDe(X.fiches || []), jour = /^\d{4}-\d{2}-\d{2}$/.test(String(args.date || "")) ? args.date : String(X.jour).slice(0, 10);
@@ -2712,7 +2745,7 @@ J.outilRelation = async function (code, args, rpc) {
     if (!nom || !pourquoi) return { texte: "nom et pourquoi sont obligatoires (la raison du moment, en quelques mots)." };
     if ([noms.joueur, noms.partenaire].filter(Boolean).some(n => J.cleNom(n) === J.cleNom(nom))) return { texte: "Pas de jauge pour l'utilisateur lui-même ni pour sa compagne." };
     let r = R.parCle.get(J.cleNom(nom)), nouveau = false;
-    if (!r) { const c = circuitDe(nom); r = J.nouvelleRelation(nom, c, jour, 50, 50, "première vraie conversation"); R.parCle.set(J.cleNom(nom), r); nouveau = true; }
+    if (!r) { const c = circuitDe(nom); r = J.nouvelleRelation(nom, c, jour, J.luiDepart(nom, c, J.paysDans([X.classementATP, X.classementWTA], nom)), J.REL.toiDepart, "première vraie conversation : ton chiffre part de 55, le sien est calculé"); R.parCle.set(J.cleNom(nom), r); nouveau = true; }
     const avant = { toi: r.data.toi, lui: r.data.lui };
     const fait = J.noterRelation(r, args.toi, args.lui, pourquoi, jour, args.en_match ? "match" : "récit");
     await ecrire([J.ficheRelation(r)]);
@@ -2736,6 +2769,17 @@ J.outilRelation = async function (code, args, rpc) {
 };
 
 // ---------- dans la journée (nouvelleJournee) : la note, le temps, les nouveaux du top 100 ----------
+// un lien entre deux autres joueurs qui bouge (la vie du circuit, ou le narrateur) : créé à 50 s'il n'existe pas
+J.lienEntreEux = function (R, a, b, ecart, pourquoi, date, par) {
+  const id = J.idAutres(a, b);
+  let r = R.autres.find(x => x.id === id);
+  if (!r) { r = { id, data: { a, b, valeur: 50, moments: [], derniere: null, depuis: date } }; R.autres.push(r); }
+  const e = Math.max(-10, Math.min(10, Math.round(+ecart || 0)));
+  r.data.valeur = J.borne(r.data.valeur + e); r.data.derniere = date;
+  r.data.moments = [{ date, ecart: e, pourquoi: String(pourquoi || "").slice(0, 200), par: par || "circuit" }].concat(r.data.moments || []).slice(0, J.REL.moments);
+  return r;
+};
+J.paysDans = (listes, nom) => { const k = J.cleNom(nom); for (const L of listes) { const l = (L || []).find(x => J.cleNom(x.nom) === k); if (l && l.pays) return l.pays; } return null; };
 J.relationsDuJour = function (X, date, noms, clWTAdu) {
   const R = J.relationsDe(X.fiches || []);
   if (!R.parCle.size && !R.autres.length) return null;
@@ -2746,9 +2790,9 @@ J.relationsDuJour = function (X, date, noms, clWTAdu) {
   const exclus = [noms.joueur, noms.partenaire].filter(Boolean);
   const nouveaux = [];
   // le classement ATP (importé en fin de semaine) et le classement WTA du serveur, le jour où ils arrivent
-  if (X.dateATP && J.joursEntre(X.dateATP, date) >= 0 && J.joursEntre(X.dateATP, date) <= 1) nouveaux.push(...J.nouveauxTop100(R, X.classementATP, "ATP", date, exclus).map(x => Object.assign(x, { circuit: "ATP" })));
+  if (X.dateATP && J.joursEntre(X.dateATP, date) >= 0 && J.joursEntre(X.dateATP, date) <= 1) nouveaux.push(...J.nouveauxTop100(R, X.classementATP, "ATP", date, exclus, n => J.paysDans([X.classementATP], n)).map(x => Object.assign(x, { circuit: "ATP" })));
   const clW = clWTAdu && clWTAdu.length ? clWTAdu : (X.dateWTA && J.joursEntre(X.dateWTA, date) >= 0 && J.joursEntre(X.dateWTA, date) <= 1 ? X.classementWTA : null);
-  if (clW) nouveaux.push(...J.nouveauxTop100(R, clW, "WTA", date, exclus).map(x => Object.assign(x, { circuit: "WTA" })));
+  if (clW) nouveaux.push(...J.nouveauxTop100(R, clW, "WTA", date, exclus, n => J.paysDans([X.classementWTA], n)).map(x => Object.assign(x, { circuit: "WTA" })));
   for (const { r } of nouveaux) changes.set(r.id, r);
   const clATP = (X.classementATP || []).filter(l => l.rang <= 100), clWTA = (clW || X.classementWTA || []).filter(l => l.rang <= 100);
   const txt = J.texteNoteRelations(R, clATP, clWTA, date);
