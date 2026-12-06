@@ -290,7 +290,8 @@ function LvTournois(top) {
     }
   });
   add(sc, h("div", { style: "height:20px" }));
-  top.after = () => { const c = sc.querySelector("#curw"); if (c && top.scroll == null) sc.scrollTop = Math.max(0, sc.scrollTop + c.getBoundingClientRect().top - sc.getBoundingClientRect().top - 4); };
+  /* une seule fois par ouverture : la liste arrive souvent après un premier écran « Loading… », qui a déjà gardé une position 0 */
+  top.after = () => { const c = sc.querySelector("#curw"); if (c && !top.ancreFaite) { top.ancreFaite = true; sc.scrollTop = Math.max(0, sc.scrollTop + c.getBoundingClientRect().top - sc.getBoundingClientRect().top - 4); } };
   return [lvTitle("Tournaments"), ys, cs, sc];
 }
 
