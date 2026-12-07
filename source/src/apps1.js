@@ -31,7 +31,7 @@ function Lock(arg, top) {
 function badgeFor(id) {
   if (id === "whatsapp") return waUnreadTotal();
   if (id === "mail") return allMails().filter(m => !m.lu && !m.del && m.bal !== "envoyes" && visible(m)).length;
-  if (id === "instagram") return D.ig.dm.principal.filter(t => igUnread(t.id)).length;
+  if (id === "instagram") return igNonLus();
   return 0;
 }
 function Home() {

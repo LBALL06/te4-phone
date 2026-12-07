@@ -30,7 +30,7 @@ function toggleFlag(p, field, key) { let on; docSet(p, d => { d[field] = d[field
 function notifOK(m) {
   const app = m.app || "wa";
   if (!LS.get("notif-" + (app === "ig" ? "instagram" : "whatsapp"), true)) return false;
-  if (app === "ig") { const inv = D.ig.dm.invitations.some(t => t.id === m.conv) && !flag("save/ig", "accepted", m.conv); if (inv) return false; }
+  if (app === "ig" && igDossier(m.conv) === "invitations") return false;
   return true;
 }
 function cameraView() {

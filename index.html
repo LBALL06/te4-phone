@@ -184,7 +184,7 @@ input,textarea{font:inherit;color:inherit}
 .ig .reel .ov{position:absolute;left:12px;right:70px;bottom:96px;font-size:14px;text-shadow:0 1px 3px rgba(0,0,0,.6)}
 .ig .reel .side{position:absolute;right:10px;bottom:104px;display:flex;flex-direction:column;gap:18px;align-items:center;font-size:12px}
 .ig .dmt{display:flex;border-bottom:.5px solid #262626}
-.ig .dmt button{flex:1;padding:11px 0;font-weight:600;font-size:15px;opacity:.5;border-bottom:1px solid transparent}
+.ig .dmt button{flex:auto;padding:11px 4px;font-weight:600;font-size:14px;white-space:nowrap;opacity:.5;border-bottom:1px solid transparent}
 .ig .dmt button.on{opacity:1;border-color:#fff}
 .ig .bub{max-width:75%;padding:8px 13px;border-radius:20px;font-size:15px;line-height:1.3;white-space:pre-wrap;overflow-wrap:anywhere}
 .ig .bub.in{background:#262626;align-self:flex-start}
@@ -871,7 +871,7 @@ function toggleFlag(p, field, key) { let on; docSet(p, d => { d[field] = d[field
 function notifOK(m) {
   const app = m.app || "wa";
   if (!LS.get("notif-" + (app === "ig" ? "instagram" : "whatsapp"), true)) return false;
-  if (app === "ig") { const inv = D.ig.dm.invitations.some(t => t.id === m.conv) && !flag("save/ig", "accepted", m.conv); if (inv) return false; }
+  if (app === "ig" && igDossier(m.conv) === "invitations") return false;
   return true;
 }
 function cameraView() {
@@ -951,7 +951,7 @@ function Lock(arg, top) {
 function badgeFor(id) {
   if (id === "whatsapp") return waUnreadTotal();
   if (id === "mail") return allMails().filter(m => !m.lu && !m.del && m.bal !== "envoyes" && visible(m)).length;
-  if (id === "instagram") return D.ig.dm.principal.filter(t => igUnread(t.id)).length;
+  if (id === "instagram") return igNonLus();
   return 0;
 }
 function Home() {
@@ -1318,6 +1318,46 @@ function igThread(id) {
   return null;
 }
 function igUnread(id) { return unread(id, "ig") > 0; }
+/* Les trois dossiers d'Instagram (7 déc. 2026, demande de Lucas) : Principale = les comptes que tu suis (ta liste et ceux suivis
+   dans le téléphone), Général = les conversations acceptées avec des gens que tu ne suis pas, Invitations = les demandes.
+   Tu peux ranger une conversation toi-même (appui long, ou « ··· » dans la conversation) : ton choix est gardé (save/ig « dossier »). */
+const IG_DOSSIERS = ["principal", "general", "invitations"];
+const IG_DOSSIER_NOM = { principal: "Principale", general: "Général", invitations: "Invitations" };
+function igTous() {
+  const base = D.ig.dm.principal.concat(D.ig.dm.invitations), ids = new Set(base.map(t => t.id));
+  const extra = [...new Set(allMsgs().filter(m => m.app === "ig" && !ids.has(m.conv)).map(m => m.conv))].map(igThread).filter(Boolean);
+  return base.concat(extra);
+}
+function igDossier(id) {
+  const d = (docGet(IGD).dossier || {})[id]; if (IG_DOSSIERS.includes(d)) return d;
+  const t = igThread(id); if (!t) return "principal";
+  if (D.ig.dm.principal.some(x => x.id === id) || flag(IGD, "follows", t.u)) return "principal";
+  const demande = D.ig.dm.invitations.some(x => x.id === id);
+  if (demande && !flag(IGD, "accepted", id)) return "invitations";
+  if (demande || flag(IGD, "accepted", id)) return "general";
+  /* quelqu'un que tu ne suis pas t'écrit en premier : une demande, tant que tu n'as pas répondu */
+  const l = allMsgs().filter(m => m.app === "ig" && m.conv === id);
+  return l.length && !l.some(m => m.de === "Lucas") ? "invitations" : "general";
+}
+function igRanger(id, d) {
+  docSet(IGD, x => { x.dossier = x.dossier || {}; x.dossier[id] = d; if (d !== "invitations") { x.accepted = x.accepted || {}; x.accepted[id] = 1; } });
+  toast("Déplacée vers " + IG_DOSSIER_NOM[d]);
+}
+function igRangerSheet(id, apres) {
+  const cur = igDossier(id);
+  sheet(null, IG_DOSSIERS.filter(d => d !== cur).map(d => ({ l: "Déplacer vers " + IG_DOSSIER_NOM[d], f: () => { igRanger(id, d); if (apres) apres(); } })));
+}
+const igNonLus = () => igTous().filter(t => igDossier(t.id) !== "invitations" && igUnread(t.id)).length;
+/* l'appui long (0,5 s) ; le toucher simple garde son action */
+function appuiLong(el, f) {
+  let tm = null, x0 = 0, y0 = 0, fait = false;
+  el.addEventListener("pointerdown", e => { fait = false; x0 = e.clientX; y0 = e.clientY; tm = setTimeout(() => { tm = null; fait = true; f(); }, 500); });
+  el.addEventListener("pointermove", e => { if (tm && (Math.abs(e.clientX - x0) > 8 || Math.abs(e.clientY - y0) > 8)) { clearTimeout(tm); tm = null; } });
+  ["pointerup", "pointercancel", "pointerleave"].forEach(ev => el.addEventListener(ev, () => { if (tm) { clearTimeout(tm); tm = null; } }));
+  el.addEventListener("click", e => { if (fait) { e.stopImmediatePropagation(); e.preventDefault(); fait = false; } }, true);
+  el.addEventListener("contextmenu", e => e.preventDefault());
+  return el;
+}
 function igMe() { const p = S.profile || {}; return { user: p.user || D.ig.me.user, nom: p.nom || D.ig.me.nom, bio: p.bio != null ? p.bio : D.ig.me.bio, pron: p.pron || "", lien: p.lien || "", genre: p.genre || "" }; }
 const IGD = "save/ig";
 const pkey = p => p.key || (p.u + "|" + p.d);
@@ -1374,7 +1414,7 @@ function IgMain(tab, top) {
   const v = h("div", { class: "view ig" });
   stopMedia(); top.update = null;
   if (tab === "home") {
-    const dmN = D.ig.dm.principal.filter(t => igUnread(t.id)).length;
+    const dmN = igNonLus();
     const sc = h("div", { class: "scroll" },
       h("div", { class: "igtop" }, h("div", { class: "lg" }, "Instagram"), h("button", { onclick: () => go(IgActivity) }, svg("heart")), h("button", { style: "position:relative", onclick: () => go(IgDM, "principal") }, svg("plane"), dmN ? h("span", { class: "badge", style: "position:absolute;top:-8px;right:-10px;background:#ff3040;color:#fff" }, dmN) : null)),
       h("div", { class: "stories" }, h("button", { class: "st", onclick: newStory }, h("div", { style: "position:relative" }, igAv("me", 64), h("span", { style: "position:absolute;right:-2px;bottom:-2px;width:22px;height:22px;border-radius:50%;background:#0095f6;border:2px solid #000;display:grid;place-items:center;font-weight:700" }, "+")), "Votre story"),
@@ -1586,18 +1626,25 @@ function IgNew(arg, top) {
     h("div", { class: "tiny mute", style: "padding:6px 16px" }, "Tes photos et vidéos importées dans Photos, ou une couleur. Dans la démo, la publication reste dans la démo.")));
 }
 function IgDM(tab, top) {
-  const box = tab === "principal" ? D.ig.dm.principal.concat(D.ig.dm.invitations.filter(t => flag(IGD, "accepted", t.id))) : D.ig.dm.invitations.filter(t => !flag(IGD, "accepted", t.id));
-  const extra = [...new Set(allMsgs().filter(m => m.app === "ig" && String(m.conv).startsWith("ig_u_")).map(m => m.conv))].map(igThread);
-  const all = tab === "principal" ? box.concat(extra) : box;
-  const rows = all.map(t => { const l = convMsgs(t.id, "ig"); return { t, last: l[l.length - 1] }; }).filter(r => r.last).sort((a, b) => b.last.k - a.last.k);
-  const nInv = D.ig.dm.nInv - D.ig.dm.invitations.filter(t => flag(IGD, "accepted", t.id)).length;
+  tab = IG_DOSSIERS.includes(tab) ? tab : "principal";
+  const tous = igTous(), ici = tous.filter(t => igDossier(t.id) === tab);
+  const rows = ici.map(t => { const l = convMsgs(t.id, "ig"); return { t, last: l[l.length - 1] }; }).filter(r => r.last).sort((a, b) => b.last.k - a.last.k);
+  /* les demandes : celles qu'on voit, plus les milliers qu'on ne charge pas */
+  const cachees = Math.max(0, D.ig.dm.nInv - D.ig.dm.invitations.length);
+  const nInv = cachees + tous.filter(t => igDossier(t.id) === "invitations").length;
+  const nonLus = d => tous.filter(t => igDossier(t.id) === d && igUnread(t.id)).length;
   top.update = () => { saveScroll(); render({ noanim: true }); };
+  const onglet = (d, l) => h("button", { class: tab === d ? "on" : "", onclick: () => replace(IgDM, d) }, l);
+  const aide = tab === "invitations" ? "Des messages de personnes que tu ne suis pas. Elles ne savent pas que tu as vu leur demande tant que tu ne l'acceptes pas."
+    : tab === "general" ? "Les conversations acceptées avec des gens que tu ne suis pas. Appuie longuement sur une conversation pour la ranger ailleurs."
+    : null;
   return h("div", { class: "view ig" }, h("div", { class: "top" }), navbar(igMe().user, { right: h("button", { onclick: newDM }, svg("compose")) }),
     h("button", { class: "search", style: "width:calc(100% - 32px)", onclick: newDM }, svg("search"), h("span", null, "Rechercher")),
-    h("div", { class: "dmt" }, h("button", { class: tab === "principal" ? "on" : "", onclick: () => replace(IgDM, "principal") }, "Principale"), h("button", { class: tab !== "principal" ? "on" : "", onclick: () => replace(IgDM, "invitations") }, "Invitations (" + nInv.toLocaleString("fr-FR") + ")")),
-    h("div", { class: "scroll" }, tab !== "principal" ? h("div", { class: "tiny mute", style: "padding:10px 16px" }, "Des messages de personnes que tu ne suis pas. Elles ne savent pas que tu as vu leur demande tant que tu ne l'acceptes pas.") : null,
-      rows.map(({ t, last }) => { const un = igUnread(t.id); return h("button", { class: "li", onclick: () => openIgThread(t.id) }, igAv(t.u, 54), h("div", { class: "grow" }, h("div", { style: "font-weight:" + (un ? 700 : 400) }, t.nom, t.v ? h("span", { class: "ver" }, "✓") : null), h("div", { class: "small ell", style: un ? "font-weight:600" : "color:#a8a8a8" }, (last.de === "Lucas" ? "Vous : " : "") + last.texte + " · " + shortWhen(last.date, last.heure))), un ? h("span", { style: "width:9px;height:9px;border-radius:50%;background:#3d5afe" }) : h("span", { onclick: e => { e.stopPropagation(); cameraView(); } }, svg("cam"))); }),
-      tab !== "principal" ? h("div", { class: "tiny mute", style: "padding:16px;text-align:center" }, "et " + (nInv - rows.length).toLocaleString("fr-FR") + " autres demandes") : null));
+    h("div", { class: "dmt" }, onglet("principal", "Principale" + (nonLus("principal") ? " · " + nonLus("principal") : "")), onglet("general", "Général" + (nonLus("general") ? " · " + nonLus("general") : "")), onglet("invitations", "Invitations (" + nInv.toLocaleString("fr-FR") + ")")),
+    h("div", { class: "scroll" }, aide ? h("div", { class: "tiny mute", style: "padding:10px 16px" }, aide) : null,
+      rows.map(({ t, last }) => { const un = igUnread(t.id); return appuiLong(h("button", { class: "li", onclick: () => openIgThread(t.id) }, igAv(t.u, 54), h("div", { class: "grow" }, h("div", { style: "font-weight:" + (un ? 700 : 400) }, t.nom, t.v ? h("span", { class: "ver" }, "✓") : null), h("div", { class: "small ell", style: un ? "font-weight:600" : "color:#a8a8a8" }, (last.de === "Lucas" ? "Vous : " : "") + (last.texte || (last.img ? "Photo" : "")) + " · " + shortWhen(last.date, last.heure))), un ? h("span", { style: "width:9px;height:9px;border-radius:50%;background:#3d5afe" }) : h("span", { onclick: e => { e.stopPropagation(); cameraView(); } }, svg("cam"))), () => igRangerSheet(t.id, () => top.update())); }),
+      !rows.length && tab !== "invitations" ? h("div", { class: "tiny mute", style: "padding:30px 16px;text-align:center" }, tab === "general" ? "Rien dans Général pour l'instant." : "Aucune conversation.") : null,
+      tab === "invitations" && cachees ? h("div", { class: "tiny mute", style: "padding:16px;text-align:center" }, "et " + cachees.toLocaleString("fr-FR") + " autres demandes") : null));
 }
 function newDM() {
   const q = h("input", { placeholder: "Rechercher", style: "flex:1;background:none;border:0;outline:0;color:#fff" });
@@ -1607,11 +1654,11 @@ function newDM() {
   const ov = h("div", { class: "camv ig" }, h("div", { class: "row", style: "padding:56px 16px 10px;justify-content:space-between" }, h("button", { onclick: () => ov.remove() }, "Annuler"), h("b", null, "Nouveau message"), h("span", { style: "width:50px" })), h("div", { class: "row", style: "padding:8px 16px;border-bottom:.5px solid #262626" }, h("span", { class: "mute" }, "À : "), q), res);
   $("#phone").append(ov); fill();
 }
-function openIgThread(id) { if (!(stack.length && stack[stack.length - 1].view === IgDM)) { const inv = D.ig.dm.invitations.some(t => t.id === id) && !flag(IGD, "accepted", id); stack = [{ view: Home }, { view: IgMain, arg: "home" }, { view: IgDM, arg: inv ? "invitations" : "principal" }]; } go(IgThread, id); }
+function openIgThread(id) { if (!(stack.length && stack[stack.length - 1].view === IgDM)) { stack = [{ view: Home }, { view: IgMain, arg: "home" }, { view: IgDM, arg: igDossier(id) }]; } go(IgThread, id); }
 function sendIg(id, x) { if (!S.db) return toast("Le carnet n'est pas connecté"); const n = now(); return S.db.collection("msgs").add({ conv: id, app: "ig", de: "Lucas", texte: x.slice(0, 1000), date: n.date, heure: n.heure, c: Date.now() }).catch(() => toast("Pas envoyé")); }
 function IgThread(id, top) {
   const t = igThread(id);
-  const inv = D.ig.dm.invitations.some(x => x.id === id) && !flag(IGD, "accepted", id);
+  const inv = igDossier(id) === "invitations";
   const list = h("div", { style: "display:flex;flex-direction:column;gap:4px;padding:10px 12px" });
   const body = h("div", { class: "scroll" }, h("div", { style: "display:grid;place-items:center;padding:20px 0 10px;gap:4px" }, igAv(t.u, 86), h("b", { style: "font-size:18px" }, t.nom), h("div", { class: "small mute" }, t.u + " · Instagram"), h("button", { class: "btn", style: "flex:none;padding:6px 14px;margin-top:6px", onclick: () => openProfile(t.u) }, "Voir le profil")), list);
   const fill = () => { list.replaceChildren(); let day = null; convMsgs(id, "ig").forEach(m => { if (m.date !== day) { day = m.date; list.append(h("div", { class: "tiny mute", style: "text-align:center;margin:10px 0 4px" }, dayLabel(m.date) + " " + m.heure)); } const bb = h("div", { class: "bub " + (m.de === "Lucas" ? "out" : "in") }, m.img || m.imgk ? (m.vid ? h("video", { src: m.img, controls: true, playsinline: true, style: "max-width:200px;border-radius:12px;display:block" }) : h("img", { src: m.img || IMG[m.imgk], style: "max-width:200px;border-radius:12px;display:block" })) : m.texte); const rx = (docGet("save/reacts").r || {})[m.id]; if (rx) { bb.classList.add("hasrx"); bb.append(h("span", { class: "rx" }, rx)); } let lt = 0; bb.addEventListener("click", () => { const t = Date.now(); if (t - lt < 320) docSet("save/reacts", d => { d.r = d.r || {}; if (d.r[m.id] === "❤️") delete d.r[m.id]; else d.r[m.id] = "❤️"; }), fill(); lt = t; }); pressable(bb, () => reactBar(bb, m, "ig")); list.append(bb); }); markRead(id); };
@@ -1622,9 +1669,9 @@ function IgThread(id, top) {
   top.update = () => { fill(); body.scrollTop = body.scrollHeight; };
   top.after = () => { body.scrollTop = body.scrollHeight; };
   const bottom = inv ? h("div", { class: "reqbar" }, h("div", { class: "small", style: "margin-bottom:10px" }, h("b", null, t.nom), " souhaite vous envoyer un message. Il/elle ne saura pas que vous avez vu sa demande tant que vous ne l'acceptez pas."),
-      h("div", { class: "row", style: "gap:8px" }, h("button", { style: "background:#262626;color:#ff3040", onclick: () => toast("Bloquer : pas dans la démo") }, "Bloquer"), h("button", { style: "background:#262626", onclick: () => { toast("Demande supprimée"); back(); } }, "Supprimer"), h("button", { style: "background:#0095f6", onclick: () => { toggleFlag(IGD, "accepted", id); render({ noanim: true }); } }, "Accepter")))
+      h("div", { class: "row", style: "gap:8px" }, h("button", { style: "background:#262626;color:#ff3040", onclick: () => toast("Bloquer : pas dans la démo") }, "Bloquer"), h("button", { style: "background:#262626", onclick: () => { toast("Demande supprimée"); back(); } }, "Supprimer"), h("button", { style: "background:#0095f6", onclick: () => { igRanger(id, flag(IGD, "follows", t.u) ? "principal" : "general"); render({ noanim: true }); } }, "Accepter")))
     : h("div", { style: "margin:6px 10px 30px;border-radius:22px;background:#262626;display:flex;align-items:center;gap:10px;padding:8px 12px" }, h("button", { style: "width:30px;height:30px;border-radius:50%;background:#3d5afe;display:grid;place-items:center", onclick: cameraView }, svg("cam")), inp, inp.value ? null : h("button", { onclick: () => photoPicker("Envoyer", p => { if (!S.db) return; const n = now(); S.db.collection("msgs").add(Object.assign({ conv: id, app: "ig", de: "Lucas", texte: "", date: n.date, heure: n.heure, c: Date.now() }, mediaFields(p))); }) }, svg("photo")), h("button", { style: "color:#3d8bff;font-weight:600", onclick: send }, "Envoyer"));
-  return h("div", { class: "view ig" }, h("div", { class: "top" }), h("div", { class: "row", style: "padding:6px 14px 8px;border-bottom:.5px solid #262626" }, igBack(), h("button", { class: "row grow", style: "gap:10px", onclick: () => openProfile(t.u) }, igAv(t.u, 32), h("div", null, h("b", null, t.nom), h("div", { class: "tiny mute" }, t.u))), h("button", { onclick: () => callScreen(t.nom) }, svg("phone")), h("button", { onclick: () => callScreen(t.nom, true) }, svg("video"))),
+  return h("div", { class: "view ig" }, h("div", { class: "top" }), h("div", { class: "row", style: "padding:6px 14px 8px;border-bottom:.5px solid #262626" }, igBack(), h("button", { class: "row grow", style: "gap:10px", onclick: () => openProfile(t.u) }, igAv(t.u, 32), h("div", null, h("b", null, t.nom), h("div", { class: "tiny mute" }, t.u))), h("button", { onclick: () => callScreen(t.nom) }, svg("phone")), h("button", { onclick: () => callScreen(t.nom, true) }, svg("video")), h("button", { onclick: () => igRangerSheet(id, () => render({ noanim: true })) }, svg("more"))),
     body, bottom);
 }
 
