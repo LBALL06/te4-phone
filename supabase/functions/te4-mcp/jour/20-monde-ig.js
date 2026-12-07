@@ -44,7 +44,7 @@ J.mInstagram = function (ctx, B, E, N, W, maint) {
   const phrase = (role, lang, sit, r, ex) => J.mChoisir(par[role], r, q => q.lang === lang && J.mCond(q, sit), E, jour0, vals, ex) || J.mChoisir(par[role], r, q => q.lang === "en" && J.mCond(q, sit), E, jour0, vals, ex);
   const pris = new Set(), car = ctx.carnet || [];
   const quandDe = x => J.mMin(x.date, String(x.heure || "12:00").padStart(5, "0"));
-  let nCom = 0, nDm = 0;
+  let nCom = 0, nDm = 0, dmMin = null;
 
   // B7 — les commentaires sous ses posts Instagram
   for (const p of car.filter(x => x.type === "posts" && x.date)) {
@@ -78,8 +78,9 @@ J.mInstagram = function (ctx, B, E, N, W, maint) {
       if (!c) continue;
       const pseudo = J.mPseudo(lang, r, B, pris), conv = "ig_u_" + pseudo;
       E.conv[conv] = { lang, cle, d: J.mQuand(quand0).slice(0, 10) };
-      W.elements.push({ type: "msgs", id: "monde-dm-" + J.sha256(cle + "|" + i).slice(0, 16), conv, app: "ig", de: pseudo, texte: J.mVariantes(c.txt, r), ...J.mSplit(quand0 + J.mEntre(r, 5, 240)) });
-      nDm++;
+      const q = quand0 + J.mEntre(r, 5, 240);
+      W.elements.push({ type: "msgs", id: "monde-dm-" + J.sha256(cle + "|" + i).slice(0, 16), conv, app: "ig", de: pseudo, texte: J.mVariantes(c.txt, r), ...J.mSplit(q) });
+      nDm++; dmMin = dmMin == null ? q : Math.min(dmMin, q);
     }
     W.elements.push({ type: "monde", id: "monde-d-" + J.sha256(cle).slice(0, 16), plateforme: "demandes", sujet: "ig", texte: "+" + J.mEntre(r, cach[0], cach[1]), ...J.mSplit(quand0 + 30) });
   };
@@ -169,7 +170,7 @@ J.mInstagram = function (ctx, B, E, N, W, maint) {
   }
 
   if (nCom) W.resume.push(`${nCom} ${nCom > 1 ? "commentaires" : "commentaire"} sous tes posts Instagram`);
-  if (nDm) W.resume.push(`${nDm} ${nDm > 1 ? "nouvelles demandes" : "nouvelle demande"} en DM Instagram (Invitations)`);
+  if (nDm) W.resume.push(`${nDm} ${nDm > 1 ? "nouvelles demandes" : "nouvelle demande"} en DM Instagram (Invitations), à partir de ${J.mHm(dmMin)}`);
   // la mémoire : une semaine
   const lim = J.addDays(jour0, -8);
   for (const o of [E.ig, E.dm, E.tw]) for (const k of Object.keys(o)) if (String(o[k]) < lim) delete o[k];

@@ -3289,10 +3289,14 @@ J.monde = async function (code, rpc, opts) {
   if (J.mInstagram) try { J.mInstagram(ctx, B, E, N, W, maint); } catch (e) { /* rien : Instagram attendra l'appel suivant */ }
   if (J.mAutres) try { J.mAutres(ctx, B, E, N, W, maint); } catch (e) { /* rien */ }
   if (E._tus) { change = true; delete E._tus; }
-  if (!W.posts.length && !W.actu.length && !W.elements.length && !evts.length && !change) return null;
+  // ce que le narrateur doit savoir : gardé jusqu'à sa prochaine lecture (lireCarnet), même si le monde a tourné pendant ecrireCarnet
+  let aDire = null;
+  if (opts.lire) { aDire = (E.aDire || []).concat(W.resume); if ((E.aDire || []).length) change = true; E.aDire = []; }
+  else if (W.resume.length) E.aDire = (E.aDire || []).concat(W.resume).slice(-25);
+  if (!W.posts.length && !W.actu.length && !W.elements.length && !evts.length && !change) return opts.lire ? { resume: aDire || [] } : null;
   const r = await rpc("gpt_monde_ecrire", { code, posts: W.posts, actu: W.actu, elements: W.elements,
     fiches: [{ id: "monde-etat", type: "monde-etat", titre: "Le monde qui réagit : sa mémoire (ce qui est fait, les phrases sorties)", data: E }] });
-  return { ecrits: r, resume: W.resume };
+  return { ecrits: r, resume: opts.lire ? aDire : W.resume };
 };
 
 // les matchs finis, pas encore traités, dans l'ordre où ils ont fini
@@ -3311,9 +3315,9 @@ J.mEvenements = function (ctx, maint, E, N) {
 };
 
 // l'appel depuis les outils : jamais bloquant ; ce que le narrateur doit savoir (ce que le monde a déjà posté)
-J.mondeSur = async function (code, rpc, etat) {
+J.mondeSur = async function (code, rpc, etat, lire) {
   if (!etat || !etat.date) return null;
-  const r = await J.monde(code, rpc, { etat });
+  const r = await J.monde(code, rpc, { etat, lire: !!lire });
   if (!r || !r.resume || !r.resume.length) return null;
   return { deja_poste: r.resume, consigne: "Le monde a déjà posté ça dans mon téléphone (posts, réponses, tendances, à leur heure) : ne le réécris pas. Tu n'écris que ce qu'il ne peut pas savoir : ce qui se dit ou se passe dans le récit." };
 };
@@ -3684,6 +3688,7 @@ J.mArticle = function (ev, F, ctx, B, E, W, r) {
     tags: [F.V, F.P, String(m.tournoi || "")].filter(Boolean) });
   E.art = E.art || {};
   E.art[id] = jour;
+  W.resume.push(`l'article « ${titre} » dans « À la une » (${W.actu[W.actu.length - 1].quand.slice(11)})`);
 };
 // « +sec -titre » → { si: ["sec"], sauf: ["titre"] }
 J.mCondObj = function (c) {
@@ -3740,7 +3745,7 @@ J.mInstagram = function (ctx, B, E, N, W, maint) {
   const phrase = (role, lang, sit, r, ex) => J.mChoisir(par[role], r, q => q.lang === lang && J.mCond(q, sit), E, jour0, vals, ex) || J.mChoisir(par[role], r, q => q.lang === "en" && J.mCond(q, sit), E, jour0, vals, ex);
   const pris = new Set(), car = ctx.carnet || [];
   const quandDe = x => J.mMin(x.date, String(x.heure || "12:00").padStart(5, "0"));
-  let nCom = 0, nDm = 0;
+  let nCom = 0, nDm = 0, dmMin = null;
 
   // B7 — les commentaires sous ses posts Instagram
   for (const p of car.filter(x => x.type === "posts" && x.date)) {
@@ -3774,8 +3779,9 @@ J.mInstagram = function (ctx, B, E, N, W, maint) {
       if (!c) continue;
       const pseudo = J.mPseudo(lang, r, B, pris), conv = "ig_u_" + pseudo;
       E.conv[conv] = { lang, cle, d: J.mQuand(quand0).slice(0, 10) };
-      W.elements.push({ type: "msgs", id: "monde-dm-" + J.sha256(cle + "|" + i).slice(0, 16), conv, app: "ig", de: pseudo, texte: J.mVariantes(c.txt, r), ...J.mSplit(quand0 + J.mEntre(r, 5, 240)) });
-      nDm++;
+      const q = quand0 + J.mEntre(r, 5, 240);
+      W.elements.push({ type: "msgs", id: "monde-dm-" + J.sha256(cle + "|" + i).slice(0, 16), conv, app: "ig", de: pseudo, texte: J.mVariantes(c.txt, r), ...J.mSplit(q) });
+      nDm++; dmMin = dmMin == null ? q : Math.min(dmMin, q);
     }
     W.elements.push({ type: "monde", id: "monde-d-" + J.sha256(cle).slice(0, 16), plateforme: "demandes", sujet: "ig", texte: "+" + J.mEntre(r, cach[0], cach[1]), ...J.mSplit(quand0 + 30) });
   };
@@ -3865,7 +3871,7 @@ J.mInstagram = function (ctx, B, E, N, W, maint) {
   }
 
   if (nCom) W.resume.push(`${nCom} ${nCom > 1 ? "commentaires" : "commentaire"} sous tes posts Instagram`);
-  if (nDm) W.resume.push(`${nDm} ${nDm > 1 ? "nouvelles demandes" : "nouvelle demande"} en DM Instagram (Invitations)`);
+  if (nDm) W.resume.push(`${nDm} ${nDm > 1 ? "nouvelles demandes" : "nouvelle demande"} en DM Instagram (Invitations), à partir de ${J.mHm(dmMin)}`);
   // la mémoire : une semaine
   const lim = J.addDays(jour0, -8);
   for (const o of [E.ig, E.dm, E.tw]) for (const k of Object.keys(o)) if (String(o[k]) < lim) delete o[k];
@@ -3976,7 +3982,7 @@ async function callTool(code, name, args) {
     // les résultats WTA du jour finis depuis la dernière lecture (si la fonction SQL n'est pas encore là : rien, la lecture marche quand même)
     try { const w = await globalThis.__TE4J.wtaDuJour(code, rpc); if (w && r && typeof r === "object") r.resultatsWTA = w; } catch (e) { /* rien */ }
     // le monde réagit tout seul (2.1) : ce qui s'est fini depuis l'appel d'avant ; s'il ne répond pas, la lecture marche quand même
-    try { const mo = await globalThis.__TE4J.mondeSur(code, rpc, r && r.heure_partie); if (mo && r && typeof r === "object") r.monde = mo; } catch (e) { /* rien */ }
+    try { const mo = await globalThis.__TE4J.mondeSur(code, rpc, r && r.heure_partie, true); if (mo && r && typeof r === "object") r.monde = mo; } catch (e) { /* rien */ }
     return r;
   }
   if (name === "ecrireCarnet") {

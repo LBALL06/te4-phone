@@ -77,6 +77,7 @@ J.mArticle = function (ev, F, ctx, B, E, W, r) {
     tags: [F.V, F.P, String(m.tournoi || "")].filter(Boolean) });
   E.art = E.art || {};
   E.art[id] = jour;
+  W.resume.push(`l'article « ${titre} » dans « À la une » (${W.actu[W.actu.length - 1].quand.slice(11)})`);
 };
 // « +sec -titre » → { si: ["sec"], sauf: ["titre"] }
 J.mCondObj = function (c) {

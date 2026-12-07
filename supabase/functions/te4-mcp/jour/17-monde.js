@@ -151,10 +151,14 @@ J.monde = async function (code, rpc, opts) {
   if (J.mInstagram) try { J.mInstagram(ctx, B, E, N, W, maint); } catch (e) { /* rien : Instagram attendra l'appel suivant */ }
   if (J.mAutres) try { J.mAutres(ctx, B, E, N, W, maint); } catch (e) { /* rien */ }
   if (E._tus) { change = true; delete E._tus; }
-  if (!W.posts.length && !W.actu.length && !W.elements.length && !evts.length && !change) return null;
+  // ce que le narrateur doit savoir : gardé jusqu'à sa prochaine lecture (lireCarnet), même si le monde a tourné pendant ecrireCarnet
+  let aDire = null;
+  if (opts.lire) { aDire = (E.aDire || []).concat(W.resume); if ((E.aDire || []).length) change = true; E.aDire = []; }
+  else if (W.resume.length) E.aDire = (E.aDire || []).concat(W.resume).slice(-25);
+  if (!W.posts.length && !W.actu.length && !W.elements.length && !evts.length && !change) return opts.lire ? { resume: aDire || [] } : null;
   const r = await rpc("gpt_monde_ecrire", { code, posts: W.posts, actu: W.actu, elements: W.elements,
     fiches: [{ id: "monde-etat", type: "monde-etat", titre: "Le monde qui réagit : sa mémoire (ce qui est fait, les phrases sorties)", data: E }] });
-  return { ecrits: r, resume: W.resume };
+  return { ecrits: r, resume: opts.lire ? aDire : W.resume };
 };
 
 // les matchs finis, pas encore traités, dans l'ordre où ils ont fini
@@ -173,9 +177,9 @@ J.mEvenements = function (ctx, maint, E, N) {
 };
 
 // l'appel depuis les outils : jamais bloquant ; ce que le narrateur doit savoir (ce que le monde a déjà posté)
-J.mondeSur = async function (code, rpc, etat) {
+J.mondeSur = async function (code, rpc, etat, lire) {
   if (!etat || !etat.date) return null;
-  const r = await J.monde(code, rpc, { etat });
+  const r = await J.monde(code, rpc, { etat, lire: !!lire });
   if (!r || !r.resume || !r.resume.length) return null;
   return { deja_poste: r.resume, consigne: "Le monde a déjà posté ça dans mon téléphone (posts, réponses, tendances, à leur heure) : ne le réécris pas. Tu n'écris que ce qu'il ne peut pas savoir : ce qui se dit ou se passe dans le récit." };
 };
