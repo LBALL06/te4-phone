@@ -128,7 +128,7 @@ J.nouvelleJournee = async function (code, args, rpc) {
   let odjAujourdhui = par("odj").filter(f => f.data && f.data.date === date);
   if (!odjAujourdhui.length && actifs.length) { const o = faireOdj(date); odjAujourdhui = o.fiches; fichesOut.push(...o.fiches); }
   // l'ordre de jeu publié hier à 14h garde « vainqueur de A / B » pour les matchs qui ont fini après ; le matin, ils sont finis :
-  // on écrit le nom de qui a gagné (le téléphone et le brief) (7 déc. 2026 : « Sabalenka – vainqueur de Samsonova / Rybakina » le 3 juin)
+  // on écrit le nom de qui a gagné (le téléphone et le brief) (7 déc. 2026 : une demie du 3 juin restait « vainqueur de … »)
   {
     const gagnant = (a, b) => {
       const k = [J.norm(a), J.norm(b)].sort().join("|"), cle = (x, y) => [J.norm(x), J.norm(y)].sort().join("|");
