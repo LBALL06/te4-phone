@@ -108,6 +108,42 @@ function lvSch(date) {
   }
   return LV.sch[date] || null;
 }
+/* B9 (2.1) — le score en direct pendant un match : le déroulé jeu par jeu du serveur (WTA), ou, pour l'ATP, un déroulé tiré du
+   score final (toujours le même pour un match) ; à la minute de la partie, la part des jeux joués. Rien tant que le score n'est pas connu. */
+function lvRng(seed) { let t = Math.floor(hNum(seed) * 4294967296) >>> 0; return () => { t = (t + 0x6D2B79F5) >>> 0; let x = Math.imul(t ^ (t >>> 15), 1 | t); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }; }
+function lvSeqSet(p, q, rnd) {
+  /* p jeux pour le gagnant du set, q pour l'autre : une suite W/L valable (le set ne finit pas avant la fin) */
+  const mel = (nw, nl) => { const l = Array(nw).fill("W").concat(Array(nl).fill("L")); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; };
+  const ok = l => { let w = 0, x = 0; for (const c of l) { c === "W" ? w++ : x++; if ((w >= 6 && w - x >= 2) || (x >= 6 && x - w >= 2)) return false; } return true; };
+  if (p === 7 && q === 6) { for (let k = 0; k < 60; k++) { const l = mel(6, 6); if (ok(l)) return l.concat("W"); } return Array(6).fill(0).flatMap(() => ["W", "L"]).concat("W"); }
+  if (p === 7 && q === 5) return mel(5, 5).concat("W", "W");
+  if (p >= 6 && q <= 4) return mel(p - 1, q).concat("W");
+  return mel(Math.max(0, p - 1), q).concat(p ? ["W"] : []);
+}
+function lvLive(m, x, r, nm) {
+  if (!x || !r || !r.vainqueur || nm < x.deb || nm >= x.fin) return null;
+  let jeux = [];   /* [[qui gagne, qui sert], …] par set ; qui = "a" ou "b" */
+  if (Array.isArray(r.deroule) && r.deroule.length) jeux = r.deroule.map(set => (set || []).map(g => [g[1] === m.a ? "a" : "b", g[0] === m.a ? "a" : "b"]));
+  else {
+    const sets = String(r.score || "").split(/[\s,;]+/).map(t => t.match(/^(\d+)[-/](\d+)/)).filter(Boolean).map(z => [+z[1], +z[2]]);
+    if (!sets.length) return null;
+    const rnd = lvRng(lvPair(m.a, m.b) + "|" + r.score), v = r.vainqueur === m.a ? "a" : "b", pd = v === "a" ? "b" : "a";
+    let serv = rnd() < 0.5 ? "a" : "b";
+    jeux = sets.map(([g, l]) => { const seq = g > l ? lvSeqSet(g, l, rnd) : lvSeqSet(l, g, rnd).map(c => c === "W" ? "L" : "W"); return seq.map(c => { const o = [c === "W" ? v : pd, serv]; serv = serv === "a" ? "b" : "a"; return o; }); });
+  }
+  const tot = jeux.reduce((s, l) => s + l.length, 0); if (!tot) return null;
+  let reste = Math.floor(Math.min(0.999, Math.max(0, (nm - x.deb) / Math.max(1, x.fin - x.deb))) * tot);
+  const A = [], B = []; let sert = null;
+  for (const set of jeux) {
+    let a = 0, b = 0;
+    for (const g of set) { if (reste <= 0) { sert = g[1]; break; } g[0] === "a" ? a++ : b++; reste--; }
+    A.push(a); B.push(b);
+    if (sert) break;
+    if (reste <= 0) { const k = jeux.indexOf(set) + 1; if (jeux[k] && jeux[k][0]) { sert = jeux[k][0][1]; A.push(0); B.push(0); } break; }
+  }
+  return { a: A, b: B, sert };
+}
+const lvLiveTxt = (l, cote) => h("span", { style: "font-variant-numeric:tabular-nums;font-weight:600;letter-spacing:.06em" }, l[cote].map((g, i) => i === l[cote].length - 1 ? h("b", { style: "color:#ff5a5a" }, String(g)) : String(g) + " "));
 /* les minutes de la partie, comptées depuis minuit du jour d */
 const lvNowMin = d => { const n = now(); return (n.date === d ? 0 : n.date > d ? 1440 * Math.round((parseD(n.date) - parseD(d)) / 86400000) : -1440) + (hmMin(n.heure) || 0); };
 function lvVu(m) {
@@ -228,12 +264,13 @@ function LvOrdres(n) {
         /* aujourd'hui : l'heure de début et de fin de chaque match (WTA du serveur, ATP du jeu entré par le narrateur), voir lvSch */
         const x = d === n.date ? sch[lvPair(m.a, m.b)] : null, r = x && x.r && x.r.vainqueur ? x.r : null;
         const fini = !!(r && x.fin <= nm), enCoursM = !!(x && !fini && x.deb <= nm && (r || res[m.a + "|" + m.b]));
+        const live = enCoursM && x ? lvLive(m, x, (x && x.r && x.r.vainqueur ? x.r : null) || res[m.a + "|" + m.b], nm) : null;
         const quand = m.nuit ? "Night session, not before " + m.pasAvant : i === 0 ? "Starts at " + (m.pasAvant || g.debut) : m.pasAvant ? "Not before " + m.pasAvant : "Followed by";
         const me = isUs(m.a) || isUs(m.b);
         add(card, h("div", { class: "mt", style: "margin:0 10px 8px;background:#0f1e33;" + (me ? "box-shadow:inset 3px 0 0 #c6f432" : "") },
           h("div", { class: "pl" }, h("span", { class: "tiny", style: "color:#8aa0bd" }, quand + " · " + m.circuit + " " + (ROUND_C[m.tour] || m.tour)), h("span", { class: "tiny", style: fini ? "color:#8aa0bd" : enCoursM ? "color:#ff5a5a;font-weight:700" : "color:#8aa0bd" }, fini ? "Finished" : enCoursM ? "● Live" : "")),
-          h("div", { class: "pl" }, h("span", { style: fini && r.vainqueur === m.a ? "font-weight:700" : fini ? "opacity:.6" : "" }, nomEN(m.a) + (fini && r.vainqueur === m.a ? " ✓" : "")), h("span", { style: "font-variant-numeric:tabular-nums;font-weight:600" }, fini && r.vainqueur === m.a ? r.score : "")),
-          h("div", { class: "pl" }, h("span", { style: fini && r.vainqueur === m.b ? "font-weight:700" : fini ? "opacity:.6" : "" }, nomEN(m.b) + (fini && r.vainqueur === m.b ? " ✓" : "")), h("span", { style: "font-variant-numeric:tabular-nums;font-weight:600" }, fini && r.vainqueur === m.b ? r.score : ""))));
+          h("div", { class: "pl" }, h("span", { style: fini && r.vainqueur === m.a ? "font-weight:700" : fini ? "opacity:.6" : "" }, nomEN(m.a) + (fini && r.vainqueur === m.a ? " ✓" : "")), h("span", { style: "font-variant-numeric:tabular-nums;font-weight:600" }, fini && r.vainqueur === m.a ? r.score : live ? lvLiveTxt(live, "a") : "")),
+          h("div", { class: "pl" }, h("span", { style: fini && r.vainqueur === m.b ? "font-weight:700" : fini ? "opacity:.6" : "" }, nomEN(m.b) + (fini && r.vainqueur === m.b ? " ✓" : "")), h("span", { style: "font-variant-numeric:tabular-nums;font-weight:600" }, fini && r.vainqueur === m.b ? r.score : live ? lvLiveTxt(live, "b") : ""))));
       });
     }
     out.push(card);
