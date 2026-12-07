@@ -136,12 +136,15 @@ J.mRoles = function (F, lang, B, r) {
   return x < 0.3 ? "fan_v" : x < 0.5 ? "fan_p" : x < 0.75 ? "neutre" : x < 0.85 ? "humour" : x < 0.9 ? "stat" : x < 0.97 ? "sceptique" : "rageux";
 };
 J.mLangueReponse = function (F, postLang, r, B) {
+  // à peu près moitié anglais, un tiers français, le reste espagnol, italien, allemand (Lucas, 7 déc. 2026) ; la langue du post
+  // d'abord, celle des pays des joueurs ensuite
   const x = r.random(), lp = p => ((B.pays || {})[p] || {}).lang || "en";
-  if (x < 0.55) return postLang;
-  if (x < 0.72) return lp(F.paysV);
-  if (x < 0.84) return lp(F.paysP);
-  if (x < 0.95) return "en";
-  return r.choice(["es", "it", "de", "fr"]);
+  if (x < 0.36) return postLang;
+  if (x < 0.63) return "fr";
+  if (x < 0.71) return lp(F.paysV);
+  if (x < 0.78) return lp(F.paysP);
+  if (x < 0.87) return "en";
+  return r.choice(["es", "it", "de"]);
 };
 J.mReponses = function (F0, post, lang, nb, B, E, date, r, pris) {
   // sous un débat, on répond à la question ; ailleurs, au résultat
@@ -153,6 +156,7 @@ J.mReponses = function (F0, post, lang, nb, B, E, date, r, pris) {
     const filtre = q => q.role === role && q.lang === lr && J.mCond(q, F.sit);
     // une réponse qui se remarque ne revient pas avant trois jours : sinon une autre langue, sinon une phrase banale, sinon rien
     const c = J.mChoisir(B.parRole[role], r, filtre, E, date, vals, ex, { strict: true })
+      || (role !== "neutre" && role !== "fan_v" ? J.mChoisir(B.parRole[F.sit.lucasP ? "fan_p" : "fan_v"], r, q => q.lang === lr && J.mCond(q, F.sit) && q.g, E, date, vals, ex, { strict: true }) : null)
       || J.mChoisir(B.parRole[role], r, q => q.role === role && q.lang === "en" && J.mCond(q, F.sit), E, date, F.v("en"), ex, { strict: true });
     if (!c) continue;
     out.push([J.mPseudo(lr, r, B, pris, F), J.mVariantes(c.txt, r), J.mArrondi(top), 0, role]);

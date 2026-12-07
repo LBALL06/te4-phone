@@ -37,6 +37,7 @@ begin
     'fiches', coalesce((select jsonb_agg(jsonb_build_object('id', f.id, 'type', f.type, 'titre', f.titre, 'data', f.data))
         from public.base_fiches f
         where (f.type in ('odj', 'resultats-jour') and (f.data->>'date') between du::text and au::text)
+           or (f.type = 'odj' and (f.data->>'date') = (au + 1)::text)
            or f.type in ('monde-banque', 'monde-comptes', 'monde-etat', 'noms', 'abonnes')), '[]'::jsonb),
     'matchs', coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'tournoi_id', m.tournoi_id, 'circuit', m.circuit, 'tour', m.tour, 'date', m.date,
         'a', m.joueur_a, 'b', m.joueur_b, 'vainqueur', m.vainqueur, 'score', m.score, 'stats', m.stats, 'source', m.source,
@@ -59,6 +60,11 @@ begin
     'proches', coalesce((select jsonb_agg(jsonb_build_object('nom', f.data->>'nom', 'lui', (f.data->>'lui')::int, 'handle', c.handle))
         from public.base_fiches f left join public.base_comptes c on c.nom = f.data->>'nom' and c.plateforme = 'instagram' and c.type in ('tennis', 'sport', 'joueur')
         where f.type = 'relation' and coalesce((f.data->>'lui')::int, 0) >= 68), '[]'::jsonb),
+    -- le haut des deux derniers classements du lundi, ATP et WTA (pour les posts du classement)
+    'classements', coalesce((select jsonb_agg(jsonb_build_object('circuit', c.circuit, 'date', c.date, 'rang', c.rang, 'nom', c.nom, 'points', c.points) order by c.circuit, c.date, c.rang)
+        from public.base_classements c
+        where c.type = 'technique' and c.rang <= 20 and c.date in (
+          select distinct d.date from public.base_classements d where d.circuit = c.circuit and d.type = 'technique' and d.date <= au order by d.date desc limit 2)), '[]'::jsonb),
     'posts', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'quand', p.quand, 'plateforme', p.plateforme, 'sujet', p.sujet, 'source', p.source,
         'texte', case when p.plateforme = 'tendance' then p.texte end))
         from public.base_posts p where p.quand >= (du - 7)::text and p.quand <= (au + 1)::text || ' 23:59'), '[]'::jsonb),

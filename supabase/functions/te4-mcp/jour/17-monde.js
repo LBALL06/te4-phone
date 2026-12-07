@@ -82,6 +82,7 @@ J.mBanque = function (ctx) {
     for (const k of ["comptes", "pays", "tours", "tournois", "pseudos", "ig", "divers"]) if (d[k] && typeof d[k] === "object") Object.assign(B[k], d[k]);
     if (d.articles && !Array.isArray(d.articles)) B.art = d.articles;
     if (Array.isArray(d.igl)) B.igl = (B.igl || []).concat(d.igl);
+    if (d.autres && typeof d.autres === "object") B.autres = d.autres;
   }
   B.parAngle = {};
   for (const p of B.posts) (B.parAngle[p.angle] = B.parAngle[p.angle] || []).push(p);
@@ -148,6 +149,7 @@ J.monde = async function (code, rpc, opts) {
     E.fait[ev.cle] = ev.date;
   }
   if (J.mInstagram) try { J.mInstagram(ctx, B, E, N, W, maint); } catch (e) { /* rien : Instagram attendra l'appel suivant */ }
+  if (J.mAutres) try { J.mAutres(ctx, B, E, N, W, maint); } catch (e) { /* rien */ }
   if (E._tus) { change = true; delete E._tus; }
   if (!W.posts.length && !W.actu.length && !W.elements.length && !evts.length && !change) return null;
   const r = await rpc("gpt_monde_ecrire", { code, posts: W.posts, actu: W.actu, elements: W.elements,

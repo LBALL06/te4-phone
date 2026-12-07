@@ -168,8 +168,8 @@ J.mInstagram = function (ctx, B, E, N, W, maint) {
     W.elements.push({ type: "monde", id: "monde-b-" + J.sha256(tw.id).slice(0, 16), plateforme: "x", compte: pseudo, nom: pseudo, texte: J.mVariantes(c.txt, r), reponse_a: "me|" + tw.id, stats: { lk: J.mEntre(r, 0, 3) }, ...J.mSplit(t0 + J.mEntre(r, 3, 90)) });
   }
 
-  if (nCom) W.resume.push(`${nCom} commentaires sous tes posts Instagram`);
-  if (nDm) W.resume.push(`${nDm} nouvelles demandes en DM Instagram (Invitations)`);
+  if (nCom) W.resume.push(`${nCom} ${nCom > 1 ? "commentaires" : "commentaire"} sous tes posts Instagram`);
+  if (nDm) W.resume.push(`${nDm} ${nDm > 1 ? "nouvelles demandes" : "nouvelle demande"} en DM Instagram (Invitations)`);
   // la mémoire : une semaine
   const lim = J.addDays(jour0, -8);
   for (const o of [E.ig, E.dm, E.tw]) for (const k of Object.keys(o)) if (String(o[k]) < lim) delete o[k];
