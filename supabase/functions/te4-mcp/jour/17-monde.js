@@ -81,6 +81,7 @@ J.mBanque = function (ctx) {
     for (const k of ["posts", "reponses", "articles"]) if (Array.isArray(d[k])) B[k].push(...d[k]);
     for (const k of ["comptes", "pays", "tours", "tournois", "pseudos", "ig", "divers"]) if (d[k] && typeof d[k] === "object") Object.assign(B[k], d[k]);
     if (d.articles && !Array.isArray(d.articles)) B.art = d.articles;
+    if (Array.isArray(d.igl)) B.igl = (B.igl || []).concat(d.igl);
   }
   B.parAngle = {};
   for (const p of B.posts) (B.parAngle[p.angle] = B.parAngle[p.angle] || []).push(p);

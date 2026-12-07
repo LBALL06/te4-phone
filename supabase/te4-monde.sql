@@ -55,6 +55,10 @@ begin
         group by m.joueur_a, m.joueur_b) p), '[]'::jsonb),
     'parcours', coalesce((select jsonb_agg(jsonb_build_object('tournoi_id', p.tournoi_id, 'tour', p.tour, 'date', p.date, 'vainqueur', p.vainqueur, 'a', p.joueur_a, 'b', p.joueur_b, 'score', p.score))
         from public.base_matchs p where p.tournoi_id in (select distinct tournoi_id from m) and p.vainqueur is not null and p.date <= au), '[]'::jsonb),
+    -- les joueurs proches de Lucas (il les aime bien en retour : « lui » au moins 68) et leur compte Instagram
+    'proches', coalesce((select jsonb_agg(jsonb_build_object('nom', f.data->>'nom', 'lui', (f.data->>'lui')::int, 'handle', c.handle))
+        from public.base_fiches f left join public.base_comptes c on c.nom = f.data->>'nom' and c.plateforme = 'instagram' and c.type in ('tennis', 'sport', 'joueur')
+        where f.type = 'relation' and coalesce((f.data->>'lui')::int, 0) >= 68), '[]'::jsonb),
     'posts', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'quand', p.quand, 'plateforme', p.plateforme, 'sujet', p.sujet, 'source', p.source,
         'texte', case when p.plateforme = 'tendance' then p.texte end))
         from public.base_posts p where p.quand >= (du - 7)::text and p.quand <= (au + 1)::text || ' 23:59'), '[]'::jsonb),

@@ -77,11 +77,36 @@ function mondeNotifs() {
       return t.replyTo.startsWith("me|") ? Object.assign(base, { own: t.replyTo.slice(3) }) : Object.assign(base, { k: t.replyTo });
     });
 }
-/* les commentaires des autres sur tes posts Insta */
+/* les commentaires des autres sur tes posts Insta (le narrateur, et le serveur depuis la 2.1), et les likes qui montent :
+   environ 3,5 à 8 % de tes abonnés, surtout dans les premières heures, puis un peu pendant une semaine (fixe pour un post) */
+const hNum = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h / 4294967296; };
+function igLikesMoi(p) {
+  const dt = tMin(nowD()) - tMin(p.d || "");
+  if (!(dt > 0)) return 0;
+  const ab = abonnesN("ig", MONDE.base && MONDE.base.igAb) || parseAb(D.ig.me.abonnes) || 1000000;
+  const taux = 0.035 + hNum(p.key) * 0.045, courbe = (1 - Math.exp(-dt / 160)) * 0.9 + Math.min(0.1, 0.1 * dt / 10080);
+  return Math.round(ab * taux * courbe);
+}
 (function () {
   const mp0 = myPosts;
-  myPosts = function () { return mp0().map(p => Object.assign(p, { comments: mondeReplies(p.key).map(r => [r.compte, r.texte, 0]) })); };
+  myPosts = function () {
+    return mp0().map(p => {
+      const coms = mondeReplies(p.key).map(r => [r.compte, r.texte, 0]), lk = igLikesMoi(p);
+      return Object.assign(p, { comments: coms, lk: fmtN(lk), com: fmtN(Math.max(coms.length, Math.round(lk * (0.007 + hNum(p.key + "c") * 0.006)))) });
+    });
+  };
 })();
+/* les demandes en DM cachées (« et N autres ») : le serveur en ajoute après tes matchs et un peu chaque jour */
+function igDemandesEnPlus() { return S.dbMonde.filter(m => m.plateforme === "demandes" && mVis(m)).reduce((s, m) => s + (Number(String(m.texte || "").replace(/[^\d]/g, "")) || 0), 0); }
+/* ton compte X anonyme : un petit compte ; quelques likes qui arrivent dans les heures qui suivent (plus si tu réponds à un gros compte) */
+function xMoiStats(t) {
+  const d = t.date && t.heure ? t.date + " " + String(t.heure).padStart(5, "0") : null, dt = d ? tMin(nowD()) - tMin(d) : 0;
+  if (!(dt > 0)) return ["0", "0", "0", "1"];
+  const k = t.id || t.texte || "", gros = t.replyTo && !String(t.replyTo).startsWith("me|") ? 1 : 0;
+  const max = Math.floor(hNum(k) * 6) + gros * Math.floor(hNum(k + "g") * 25), c = 1 - Math.exp(-dt / 90);
+  const lk = Math.round(max * c), rt = Math.round(lk * hNum(k + "r") * 0.3), vu = Math.round((12 + hNum(k + "v") * 140 + lk * 40) * Math.min(1, 0.2 + c));
+  return ["0", String(rt), String(lk), String(vu)];
+}
 
 /* les abonnés de Lucas. La courbe : fiche « abonnes » de base_fiches, écrite par Claude à chaque point d'étape
    (data = { ig: [["AAAA-MM-JJ HH:MM", n], …], x: [...] }). Les pics : le narrateur écrit un élément « monde »

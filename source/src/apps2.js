@@ -343,7 +343,7 @@ function IgDM(tab, top) {
   const tous = igTous(), ici = tous.filter(t => igDossier(t.id) === tab);
   const rows = ici.map(t => { const l = convMsgs(t.id, "ig"); return { t, last: l[l.length - 1] }; }).filter(r => r.last).sort((a, b) => b.last.k - a.last.k);
   /* les demandes : celles qu'on voit, plus les milliers qu'on ne charge pas */
-  const cachees = Math.max(0, D.ig.dm.nInv - D.ig.dm.invitations.length);
+  const cachees = Math.max(0, D.ig.dm.nInv - D.ig.dm.invitations.length) + (typeof igDemandesEnPlus === "function" ? igDemandesEnPlus() : 0);
   const nInv = cachees + tous.filter(t => igDossier(t.id) === "invitations").length;
   const nonLus = d => tous.filter(t => igDossier(t.id) === d && igUnread(t.id)).length;
   top.update = () => { saveScroll(); render({ noanim: true }); };
@@ -425,7 +425,7 @@ function xMedia(m) {
 }
 function ownMedia(t) { const src = t.img || (t.imgk && IMG[t.imgk]); if (!src) return null; return h("div", { class: "media", onclick: e => e.stopPropagation() }, t.vid ? h("video", { src, controls: true, playsinline: true, style: "width:100%;display:block" }) : h("img", { src, style: "width:100%;display:block" })); }
 function xBtns(t, own) {
-  const k = xkey(t), n = own ? ["0", "0", "0", "1"] : t.n;
+  const k = xkey(t), n = own ? (typeof xMoiStats === "function" ? xMoiStats(t) : ["0", "0", "0", "1"]) : t.n;
   const l = flag(XD, "likes", k), r = flag(XD, "rts", k), b = flag(XD, "marks", k);
   const ic = p => '<svg viewBox="0 0 24 24">' + P[p] + "</svg>";
   const bump = (s, on) => on ? (/^\d+$/.test(s) ? String(Number(s) + 1) : s) : s;
