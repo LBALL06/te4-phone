@@ -109,9 +109,10 @@ J.mRemplir = function (t, v) {
   return ok ? s.replace(/\s+([,.!?])/g, "$1").replace(/\s{2,}/g, " ").trim() : null;
 };
 // une phrase de la banque qui convient (angle ou rôle, langue, situation) et n'est pas sortie cette semaine
-J.mChoisir = function (liste, r, filtre, E, date, v, exclus) {
-  const ok = (liste || []).filter(p => filtre(p) && !E.ph[p.id] && !(exclus && exclus.has(p.id)));
-  const pool = ok.length ? ok : (liste || []).filter(p => filtre(p) && !(exclus && exclus.has(p.id)));
+J.mChoisir = function (liste, r, filtre, E, date, v, exclus, opts) {
+  // une phrase courte et banale (« Let's goooo 🔥 », marquée g dans la banque) peut revenir ; une phrase qui se remarque, non
+  const ok = (liste || []).filter(p => filtre(p) && (p.g || !E.ph[p.id]) && !(exclus && exclus.has(p.id)));
+  const pool = ok.length ? ok : opts && opts.strict ? [] : (liste || []).filter(p => filtre(p) && !(exclus && exclus.has(p.id)));
   for (let essai = 0; essai < 6 && pool.length; essai++) {
     const p = pool[r.randbelow(pool.length)], txt = J.mRemplir(p.t, v);
     if (txt) { E.ph[p.id] = date; if (exclus) exclus.add(p.id); return { p, txt }; }

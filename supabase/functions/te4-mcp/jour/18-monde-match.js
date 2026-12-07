@@ -81,7 +81,7 @@ J.mFaits = function (ev, ctx, B, N) {
     const dh = Math.floor(duree / 60), dm = duree % 60;
     return {
       V, P, Vn: J.mCourt(V, paysV, B), Pn: J.mCourt(P, paysP, B), score: sets.map(s => s[0] + "-" + s[1] + (s[2] != null ? "(" + s[2] + ")" : "")).join(lang === "en" ? ", " : " ") || m.score,
-      tour: (tours.noms || {})[m.tour] || m.tour, tourCourt: (tours.courts || {})[m.tour] || m.tour, next: suiv || (tours.suivantDefaut || null),
+      tour: (tours.noms || {})[m.tour] || m.tour, tourCourt: (tours.courts || {})[m.tour] || m.tour, next: m.tour === "F" ? null : suiv || (tours.suivantDefaut || null),
       tournoi: nomTl, tag: infoT.tag || nomT.replace(/[^A-Za-z0-9]/g, ""), duree: lang === "en" ? dh + "h " + String(dm).padStart(2, "0") + "m" : dh + "h" + String(dm).padStart(2, "0"),
       jeux: jeuxP, rangV: rV, rangP: rP, h2hV: hV, h2hP: hP, h2h: hV + "-" + hP, drapV: dr(paysV), drapP: dr(paysP), court: ev.court || "",
       L, Ln: L ? J.mCourt(L, "", B) : null, Lp: L ? String(L).split(/\s+/)[0] : null,
@@ -143,13 +143,17 @@ J.mLangueReponse = function (F, postLang, r, B) {
   if (x < 0.95) return "en";
   return r.choice(["es", "it", "de", "fr"]);
 };
-J.mReponses = function (F, post, lang, nb, B, E, date, r, pris) {
+J.mReponses = function (F0, post, lang, nb, B, E, date, r, pris) {
+  // sous un débat, on répond à la question ; ailleurs, au résultat
+  const F = Object.assign({}, F0, { sit: Object.assign({}, F0.sit, { debat: post.type === "debat" }) });
   const out = [], lk = post.stats.lk || 100, ex = new Set();
   let top = Math.max(2, Math.round(lk * (0.003 + r.random() * 0.027)));
   for (let i = 0; i < nb; i++) {
     const role = J.mRoles(F, lang, B, r), lr = J.mLangueReponse(F, lang, r, B), vals = F.v(lr);
     const filtre = q => q.role === role && q.lang === lr && J.mCond(q, F.sit);
-    const c = J.mChoisir(B.parRole[role], r, filtre, E, date, vals, ex) || J.mChoisir(B.parRole[role], r, q => q.role === role && q.lang === "en" && J.mCond(q, F.sit), E, date, F.v("en"), ex);
+    // une réponse qui se remarque ne revient pas avant trois jours : sinon une autre langue, sinon une phrase banale, sinon rien
+    const c = J.mChoisir(B.parRole[role], r, filtre, E, date, vals, ex, { strict: true })
+      || J.mChoisir(B.parRole[role], r, q => q.role === role && q.lang === "en" && J.mCond(q, F.sit), E, date, F.v("en"), ex, { strict: true });
     if (!c) continue;
     out.push([J.mPseudo(lr, r, B, pris, F), J.mVariantes(c.txt, r), J.mArrondi(top), 0, role]);
     top = Math.max(0, Math.round(top * (0.3 + r.random() * 0.5)));

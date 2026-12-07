@@ -51,7 +51,7 @@ begin
         select m.joueur_a as a, m.joueur_b as b,
                count(*) filter (where h.vainqueur = m.joueur_a) as va, count(*) filter (where h.vainqueur = m.joueur_b) as vb
         from m join public.base_matchs h on ((h.joueur_a = m.joueur_a and h.joueur_b = m.joueur_b) or (h.joueur_a = m.joueur_b and h.joueur_b = m.joueur_a))
-          and h.vainqueur is not null and h.date <= m.date
+          and h.vainqueur is not null and (h.date is null or h.date <= m.date)
         group by m.joueur_a, m.joueur_b) p), '[]'::jsonb),
     'parcours', coalesce((select jsonb_agg(jsonb_build_object('tournoi_id', p.tournoi_id, 'tour', p.tour, 'date', p.date, 'vainqueur', p.vainqueur, 'a', p.joueur_a, 'b', p.joueur_b, 'score', p.score))
         from public.base_matchs p where p.tournoi_id in (select distinct tournoi_id from m) and p.vainqueur is not null and p.date <= au), '[]'::jsonb),
