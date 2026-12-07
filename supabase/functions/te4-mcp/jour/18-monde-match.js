@@ -271,6 +271,8 @@ J.mMatch = function (ev, ctx, B, E, N, W) {
         texte: t, media: null, image: null, stats: { posts }, reponses: [], tags: ["monde:" + ev.cle] });
     });
   }
+  // l'article d'« À la une » : le match du joueur, celui de sa compagne, les grands matchs, les finales
+  if ((tier === "L" || tier === "E" || tier === "G" || F.sit.titre) && J.mArticle) try { J.mArticle(ev, F, ctx, B, E, W, J.rnd("article|" + ev.cle)); } catch (e) { /* rien */ }
   if (tier === "L" || tier === "E" || tier === "G")
     W.resume.push(`${faits.length} posts sur ${F.V} – ${F.P} (${F.m.score}), à partir de ${J.mQuand(ev.fin).slice(0, 10) === W.jour ? "" : J.mQuand(ev.fin).slice(0, 10) + " "}${J.mHm(ev.fin)}`);
 };

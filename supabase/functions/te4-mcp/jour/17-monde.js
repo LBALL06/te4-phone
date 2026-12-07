@@ -80,6 +80,7 @@ J.mBanque = function (ctx) {
     const d = f.data || {};
     for (const k of ["posts", "reponses", "articles"]) if (Array.isArray(d[k])) B[k].push(...d[k]);
     for (const k of ["comptes", "pays", "tours", "tournois", "pseudos", "ig", "divers"]) if (d[k] && typeof d[k] === "object") Object.assign(B[k], d[k]);
+    if (d.articles && !Array.isArray(d.articles)) B.art = d.articles;
   }
   B.parAngle = {};
   for (const p of B.posts) (B.parAngle[p.angle] = B.parAngle[p.angle] || []).push(p);
@@ -97,6 +98,7 @@ J.mEtat = function (ctx, date) {
   const lim3 = J.addDays(date, -3);
   for (const k of Object.keys(E.ph)) if (E.ph[k] < (k[0] === "r" ? lim3 : lim)) delete E.ph[k];
   for (const k of Object.keys(E.ps)) if (E.ps[k] < lim) delete E.ps[k];
+  for (const k of Object.keys(E.art || {})) if (E.art[k] < lim) delete E.art[k];
   const limF = J.addDays(date, -(J.MONDE.fenetre + 3));
   for (const k of Object.keys(E.fait)) if (E.fait[k] < limF) delete E.fait[k];
   return E;
@@ -105,7 +107,7 @@ J.mEtat = function (ctx, date) {
 // les trous d'une phrase : {V}, {Pn}, {score}… ; un trou inconnu fait écarter la phrase
 J.mRemplir = function (t, v) {
   let ok = true;
-  const s = String(t || "").replace(/\{([a-zA-Z_]+)\}/g, (_, k) => { const x = v[k]; if (x == null || x === "") { ok = false; return ""; } return String(x); });
+  const s = String(t || "").replace(/\{([a-zA-Z0-9_]+)\}/g, (_, k) => { const x = v[k]; if (x == null || x === "") { ok = false; return ""; } return String(x); });
   return ok ? s.replace(/\s+([,.!?])/g, "$1").replace(/\s{2,}/g, " ").trim() : null;
 };
 // une phrase de la banque qui convient (angle ou rôle, langue, situation) et n'est pas sortie cette semaine
