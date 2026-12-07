@@ -141,8 +141,8 @@ const lvTitle = (t, right) => h("div", { class: "row", style: "padding:2px 16px 
 let lvActuDernier = null;
 function LvUne(top) {
   const n = now(), k = n.date + " " + n.heure;
-  /* tout ce qui va de 3 semaines avant à 8 jours après le jour de la partie, rechargé chaque jour de partie et toutes les 5 minutes ; on montre ce dont l'heure est passée */
-  const de = addDays(n.date, -21), fin = addDays(n.date, 8) + " 23:59", tr = Math.floor(Date.now() / 300000);
+  /* tout ce qui va de 3 semaines avant à 8 jours après le jour de la partie, rechargé chaque jour de partie et toutes les 2 minutes (le serveur écrit aussi des articles) ; on montre ce dont l'heure est passée */
+  const de = addDays(n.date, -21), fin = addDays(n.date, 8) + " 23:59", tr = Math.floor(Date.now() / 120000);
   const frais = bget("lv|actu|" + n.date + "|" + tr, () => q(sbq().from("base_actu").select("id,quand,type,circuit,titre,chapo,texte,tags").gte("quand", de).lte("quand", fin).order("quand", { ascending: false }).limit(400)));
   if (frais && !frais.erreur) lvActuDernier = frais;
   const base = frais || lvActuDernier;

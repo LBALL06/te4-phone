@@ -54,6 +54,9 @@ async function mondeCharge() {
   } catch (e) { console.error("monde", e); }
 }
 
+/* même sans rien toucher, les posts que le serveur vient d'écrire arrivent : une relecture par minute quand l'écran est allumé */
+setInterval(() => { try { if (document.visibilityState === "visible" && MONDE.ok && Date.now() - MONDE.at > 60000) mondeCharge(); } catch (e) {} }, 30000);
+
 /* ce que le narrateur écrit pendant le jeu : collection « monde » du carnet (ecrireCarnet, type « monde »).
    Un post : { plateforme: "x" | "ig" | "tendance", compte, nom, verifie, texte, date, heure, sujet, stats, image, media }.
    Une réponse : la même chose avec reponse_a = la clé de ce à quoi on répond :
@@ -135,7 +138,9 @@ function mondeSync() {
   if (trW.length < 6) trW = trAll.filter(p => kD(p.quand) <= k && kD(p.quand) >= k2 && prete(p)); /* trop peu sur 24 h : on prend 48 h */
   const tr = trW.sort((a, b) => ((b.stats && b.stats.posts) || 0) - ((a.stats && a.stats.posts) || 0));
   D.x.trends = tr.length ? tr.map(p => [p.texte, (p.sujet || "Sport") + " · Tendance", (p.stats && p.stats.posts_txt) || fmtN((p.stats && p.stats.posts) || 0)]) : B.trends;
-  if (MONDE.ok && MONDE.win && (now().date < addDays(MONDE.win[0], 7) || now().date > addDays(MONDE.win[1], -2)) && Date.now() - MONDE.at > 20000) mondeCharge();
+  /* le monde réagit tout seul pendant la partie (2.1) : le serveur écrit des posts à chaque réponse du narrateur ; on relit le tiroir
+     toutes les minutes (et tout de suite si la fenêtre de dates ne couvre plus le jour de la partie) */
+  if (MONDE.ok && MONDE.win && (((now().date < addDays(MONDE.win[0], 7) || now().date > addDays(MONDE.win[1], -2)) && Date.now() - MONDE.at > 20000) || Date.now() - MONDE.at > 60000)) mondeCharge();
 }
 /* pour comparer des textes : sans accents, sans #, en minuscules */
 function trNorm(x) { return String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/#/g, ""); }

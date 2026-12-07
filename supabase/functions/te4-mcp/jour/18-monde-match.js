@@ -175,7 +175,8 @@ J.mStats = function (taille, F, plat, r, angle) {
   const [a, b] = J.MM.taille[Math.max(1, Math.min(5, taille || 2))], f = J.MM.facteur[F.tier] || 1;
   const lk = Math.round((a + r.random() * (b - a)) * f * (plat === "ig" ? 3 : 1));
   if (plat === "ig") return { lk: J.mArrondi(lk), com: J.mArrondi(lk * (0.005 + r.random() * 0.015)) };
-  const vu = angle === "media" || angle === "officiel" || angle === "circuit" ? 60 + r.random() * 200 : 25 + r.random() * 45;
+  // les vues : environ 48 fois les likes en médiane (l'étude des vrais comptes), un peu plus pour les officiels et les médias
+  const vu = angle === "media" || angle === "officiel" || angle === "circuit" || angle === "diffuseur" ? 40 + r.random() * 60 : 25 + r.random() * 40;
   return { lk: J.mArrondi(lk), rt: J.mArrondi(lk * 0.12 * (0.6 + r.random() * 0.8)), rep: J.mArrondi(lk * 0.06 * (0.5 + r.random())), vues: J.mArrondi(lk * vu) };
 };
 
