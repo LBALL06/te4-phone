@@ -212,6 +212,7 @@ J.brief = function (C) {
 
   // programme et ordre de jeu
   if (C.programmeTexte && C.programmeTexte.length) { L.push(""); L.push("PROGRAMME :"); for (const x of C.programmeTexte) L.push("- " + x); }
+  if (C.odjAujourdhuiTexte) { L.push(""); L.push("ORDRE DE JEU D'AUJOURD'HUI (publié hier à 14h ; tout le monde le connaît) :"); L.push(C.odjAujourdhuiTexte); }
   if (C.odjDemainTexte) { L.push(""); L.push("ORDRE DE JEU DE DEMAIN (il sort à 14h, heure locale : pas avant, ni dans le récit ni ailleurs) :"); L.push(C.odjDemainTexte); }
 
   // à relire, suspens

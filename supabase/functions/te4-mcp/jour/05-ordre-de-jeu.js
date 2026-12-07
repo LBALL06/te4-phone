@@ -202,7 +202,7 @@ J.odjTexte = function (odj, noms) {
   for (const g of odj.grille) {
     if (!g.matchs.length && !g.nuit) continue;
     if (g.annexe) { const v = g.matchs.filter(m => m.vedette); L.push(`Courts annexes : ${g.matchs.length} match${g.matchs.length > 1 ? "s" : ""}${v.length ? " (dont " + v.map(m => `${aff(m)} (${m.circuit} ${m.tour})`).join(", ") + ")" : ""}`); continue; }
-    const ms = g.matchs.map((m, k) => `${k === 0 ? (m.pasAvant || g.debut) : m.pasAvant ? "pas avant " + m.pasAvant : "suivi de"} — ${aff(m)} (${m.circuit} ${m.tour})`);
+    const ms = g.matchs.map((m, k) => `${k === 0 ? (m.pasAvant || g.debut) : m.pasAvant && m.pasAvant !== g.matchs[k - 1].pasAvant ? "pas avant " + m.pasAvant : "suivi de"} — ${aff(m)} (${m.circuit} ${m.tour})`);
     if (g.nuit) ms.push(`session de nuit, pas avant ${g.nuit.pasAvant} — ${aff(g.nuit)} (${g.nuit.circuit} ${g.nuit.tour})`);
     L.push(`${g.court} : ${ms.join(" ; ")}`);
   }

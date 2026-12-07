@@ -3400,7 +3400,7 @@ function lvSch(date) {
       let t = hmMin(g.debut) || 660;
       const ms = (g.matchs || []).slice(); if (g.nuit) ms.push(Object.assign({ nuit: true }, g.nuit));
       ms.forEach(m => {
-        const k = lvPair(m.a, m.b), r = res[k], a = atp[k];
+        const k = lvPair(lvResoudreAvant(m.a, date), lvResoudreAvant(m.b, date)), r = res[k], a = atp[k];
         let deb = Math.max(t, hmMin(m.pasAvant) || 0);
         if (r && hmMin(r.debut) != null) deb = hmMin(r.debut);
         let fin = r && hmMin(r.fin) != null ? hmMin(r.fin) : deb + lvDuree(a ? a.score : r && r.score, m.circuit);
@@ -3549,6 +3549,21 @@ function LvDirect(top) {
   ordres.forEach(x => add(sc, x));
   return [lvTitle("Live", h("span", { class: "small acc" }, "● " + lvd(n.date, { weekday: "short", month: "short", day: "numeric" }))), sc];
 }
+/* qui a gagné un match fini avant le jour d (les trois jours d'avant), ou aujourd'hui une fois fini (à l'heure de sa fin) */
+function lvGagnantAvant(a, b, d) {
+  const k = lvPair(a, b), hier = addDays(d, -1);
+  const v = bget("lv|res|" + hier + "|" + Math.floor(Date.now() / 300000), () => q(sbq().from("base_matchs").select("joueur_a,joueur_b,vainqueur").gte("date", addDays(d, -3)).lte("date", hier).not("vainqueur", "is", null).limit(1000)));
+  const m = v && !v.erreur ? v.find(z => lvPair(z.joueur_a, z.joueur_b) === k) : null;
+  return m ? m.vainqueur : null;
+}
+function lvGagnant(a, b, n) {
+  const x = (lvSch(n.date) || {})[lvPair(a, b)];
+  if (x && x.r && x.r.vainqueur && x.fin <= lvNowMin(n.date)) return x.r.vainqueur;
+  return lvGagnantAvant(a, b, n.date);
+}
+const lvPlace = s => String(s || "").match(/^vainqueure? de (.+?) \/ (.+)$/);
+const lvResoudre = (nom, n) => { const m = lvPlace(nom); return m ? lvGagnant(m[1].trim(), m[2].trim(), n) || nom : nom; };
+const lvResoudreAvant = (nom, d) => { const m = lvPlace(nom); return m ? lvGagnantAvant(m[1].trim(), m[2].trim(), d) || nom : nom; };
 /* l'ordre de jeu du jour et celui de demain (publié la veille à 14h), et les résultats simulés à leur heure */
 function LvOrdres(n) {
   const k = n.date + " " + n.heure, demain = addDays(n.date, 1), tr = Math.floor(Date.now() / 300000);
@@ -3566,12 +3581,13 @@ function LvOrdres(n) {
       const ms = g.matchs.slice(); if (g.nuit) ms.push(Object.assign({ nuit: true }, g.nuit));
       if (!ms.length) continue;
       add(card, h("div", { class: "tiny", style: "color:#c6f432;font-weight:700;padding:6px 14px 4px;text-transform:uppercase;letter-spacing:.04em" }, courtEN(g.court)));
-      ms.forEach((m, i) => {
+      ms.forEach((m0, i) => {
+        const m = Object.assign({}, m0, { a: lvResoudre(m0.a, n), b: lvResoudre(m0.b, n) });
         /* aujourd'hui : l'heure de début et de fin de chaque match (WTA du serveur, ATP du jeu entré par le narrateur), voir lvSch */
         const x = d === n.date ? sch[lvPair(m.a, m.b)] : null, r = x && x.r && x.r.vainqueur ? x.r : null;
         const fini = !!(r && x.fin <= nm), enCoursM = !!(x && !fini && x.deb <= nm && (r || res[m.a + "|" + m.b]));
         const live = enCoursM && x ? lvLive(m, x, (x && x.r && x.r.vainqueur ? x.r : null) || res[m.a + "|" + m.b], nm) : null;
-        const quand = m.nuit ? "Night session, not before " + m.pasAvant : i === 0 ? "Starts at " + (m.pasAvant || g.debut) : m.pasAvant ? "Not before " + m.pasAvant : "Followed by";
+        const quand = m.nuit ? "Night session, not before " + m.pasAvant : i === 0 ? "Starts at " + (m.pasAvant || g.debut) : m.pasAvant && m.pasAvant !== (ms[i - 1] || {}).pasAvant ? "Not before " + m.pasAvant : "Followed by";
         const me = isUs(m.a) || isUs(m.b);
         add(card, h("div", { class: "mt", style: "margin:0 10px 8px;background:#0f1e33;" + (me ? "box-shadow:inset 3px 0 0 #c6f432" : "") },
           h("div", { class: "pl" }, h("span", { class: "tiny", style: "color:#8aa0bd" }, quand + " · " + m.circuit + " " + (ROUND_C[m.tour] || m.tour)), h("span", { class: "tiny", style: fini ? "color:#8aa0bd" : enCoursM ? "color:#ff5a5a;font-weight:700" : "color:#8aa0bd" }, fini ? "Finished" : enCoursM ? "● Live" : "")),
@@ -3585,9 +3601,20 @@ function LvOrdres(n) {
   return out;
 }
 /* les matchs d'un tournoi en cours : relus toutes les 5 minutes (le narrateur en ajoute), montrés une fois finis (lvVu) */
+/* l'id du calendrier d'un tournoi (cal-2027-s21-wta-roland-garros) : le serveur y range les matchs WTA qu'il simule et ses ordres de jeu
+   (7 déc. 2026 : les quarts dames du 2 juin n'apparaissaient pas dans le tableau de Roland-Garros) */
+/* la semaine n'est pas toujours dans la base (Roland-Garros messieurs) : celle du calendrier, et ses deux voisines */
+const lvCalIds = t => { const w = t && (t.semaine || tWeek(t)); if (!t || !w || !t.annee || !t.circuit) return []; return [w, w - 1, w + 1].filter(x => x > 0).map(x => "cal-" + t.annee + "-s" + x + "-" + String(t.circuit).toLowerCase() + "-" + bslug(t.nom)); };
 const lvMatchsT = (id, live) => {
   const k = "lv|tm|" + id + (live ? "|" + Math.floor(Date.now() / 300000) : "");
-  const v = bget(k, () => q(sbq().from("base_matchs").select("*").eq("tournoi_id", id).order("ordre").limit(1000)));
+  const t0 = LV.idx && LV.idx.tById ? LV.idx.tById[id] : null, ids = [id].concat(lvCalIds(t0));
+  const v = bget(k, async () => {
+    const l = await q(sbq().from("base_matchs").select("*").in("tournoi_id", ids).order("ordre").limit(1000));
+    /* un même match écrit deux fois (le fichier et le serveur) : on garde celui qui a un vainqueur */
+    const vu = {}, out = [];
+    for (const m of l) { const kk = m.tour + "|" + lvPair(m.joueur_a, m.joueur_b); if (vu[kk] != null) { if (!out[vu[kk]].vainqueur && m.vainqueur) out[vu[kk]] = m; continue; } vu[kk] = out.length; out.push(m); }
+    return out;
+  });
   if (v && !v.erreur) LV["tm" + id] = v;
   const x = v || LV["tm" + id] || null;
   return x && !x.erreur ? x.filter(lvVu) : x;
@@ -3705,11 +3732,41 @@ function LvTournois(top) {
 }
 
 /* ---------- un tournoi de la base : son tableau tour par tour, son palmarès ---------- */
+/* les matchs à venir d'un tournoi en cours (7 déc. 2026 : le tableau s'arrêtait au dernier tour joué) : l'ordre de jeu publié
+   (avec l'heure), sinon les vainqueurs du tour d'avant, deux par deux dans l'ordre du tableau */
+function lvAvenir(t, ms) {
+  const n = now(), k = n.date + " " + n.heure, out = [], cals = lvCalIds(t), vus = new Set(ms.map(m => m.tour + "|" + lvPair(m.joueur_a, m.joueur_b)));
+  const fs = cals.length ? bget("lv|odjT|" + cals[0] + "|" + n.date + "|" + Math.floor(Date.now() / 300000), () => q(sbq().from("base_fiches").select("data").eq("type", "odj").in("data->>tournoi", cals).gte("data->>date", n.date))) : null;
+  const add1 = x => { const kk = x.tour + "|" + lvPair(x.a, x.b); if (vus.has(kk)) return; vus.add(kk); out.push(x); };
+  if (fs && !fs.erreur) for (const f of fs.slice().sort((x, y) => String(x.data && x.data.date).localeCompare(String(y.data && y.data.date)))) {
+    const d = f.data;
+    if (!d || (d.publie && d.publie > k)) continue;
+    for (const g of d.site || d.grille || []) for (const m of (g.matchs || []).concat(g.nuit ? [Object.assign({ nuit: true }, g.nuit)] : [])) {
+      if (m.circuit && m.circuit !== t.circuit) continue;
+      add1({ tour: m.tour, a: lvResoudre(m.a, n), b: lvResoudre(m.b, n), quand: lvd(d.date, { weekday: "short", day: "numeric", month: "short" }) + " · " + courtEN(g.court) + (m.nuit ? " · night session" : m.pasAvant ? " · not before " + m.pasAvant : "") });
+    }
+  }
+  const ORD = ["8e", "QF", "SF", "F"], NB = { "8e": 8, QF: 4, SF: 2, F: 1 }, par = {};
+  ms.forEach(m => (par[m.tour === "T4" ? "8e" : m.tour] = par[m.tour === "T4" ? "8e" : m.tour] || []).push(m));
+  for (let i = 0; i < ORD.length - 1; i++) {
+    const L = par[ORD[i]] || [], nx = ORD[i + 1];
+    if (L.length !== NB[ORD[i]] || (par[nx] || []).length || !L.every(m => typeof m.ordre === "number" && m.vainqueur)) continue;
+    const W = L.slice().sort((x, y) => x.ordre - y.ordre).map(m => m.vainqueur);
+    for (let j = 0; j + 1 < W.length; j += 2) add1({ tour: nx, a: W[j], b: W[j + 1], quand: "Upcoming" });
+  }
+  out.attente = !!cals.length && !fs;   /* l'ordre de jeu se charge encore : la page doit se redessiner quand il arrive */
+  return out;
+}
+const lvAvenirCard = x => h("div", { class: "mt", style: isUs(x.a) || isUs(x.b) ? "box-shadow:inset 3px 0 0 #c6f432" : "" },
+  h("div", { class: "pl" }, h("span", null, nomEN(x.a)), h("span", { class: "tiny", style: "color:#8aa0bd" }, "")),
+  h("div", { class: "pl" }, h("span", null, nomEN(x.b)), h("span", { class: "tiny", style: "color:#8aa0bd" }, "")),
+  h("div", { class: "tiny", style: "color:#8aa0bd;margin-top:4px" }, x.quand || "Upcoming"));
 function LvTourn(id, top) {
   top.static = false;
   const ix = lvIdx(), t = ix && ix.tById[id];
   const ms = lvMatchsT(id, !!(t && !t.champion && t.annee === curYear()));
   const wrap = h("div");
+  let attente = false;
   const view = h("div", { class: "view atp" }, h("div", { class: "top" }), navbar("", { color: "#c6f432" }));
   if (!ix) { add(view, h("div", { class: "scroll" }, lvLoad())); return view; }
   if (!t) { add(view, h("div", { class: "scroll" }, h("div", { class: "card" }, h("div", { class: "small mute" }, "Tournament not found")))); return view; }
@@ -3726,10 +3783,13 @@ function LvTourn(id, top) {
   else if (!ms.length) add(wrap, h("div", { class: "card" }, h("div", { class: "small mute" }, t.champion ? "Only the champion is on record." : "Draw not available yet.")));
   else {
     const groups = {}; ms.forEach(m => (groups[m.tour] = groups[m.tour] || []).push(m));
+    const av = !t.champion && live ? lvAvenir(t, ms) : [];
+    if (av.attente) attente = true;
+    for (const x of av) (groups[x.tour] = groups[x.tour] || []).push(Object.assign({ avenir: true }, x));
     const rounds = Object.keys(groups).sort((a, b) => rIdx(a) - rIdx(b));
     let ri = top.r != null && rounds[top.r] ? top.r : rounds.length - 1;
     const list = h("div");
-    const fill = () => { list.replaceChildren(groups[rounds[ri]].map(m => lvMatch(m))); };
+    const fill = () => { list.replaceChildren(...groups[rounds[ri]].map(m => m.avenir ? lvAvenirCard(m) : lvMatch(m))); };
     const btns = rounds.map((r, i) => h("button", { class: i === ri ? "on" : "", onclick: () => { ri = i; top.r = i; btns.forEach((b, k) => b.classList.toggle("on", k === i)); fill(); } }, (ROUND_S[r] || r) + " · " + groups[r].length));
     const rt = h("div", { class: "rtabs" }, btns);
     fill();
@@ -3742,7 +3802,7 @@ function LvTourn(id, top) {
   const pal = eds.length ? h("div", { class: "card" }, h("div", { class: "small", style: "color:#8aa0bd;font-weight:700;margin-bottom:4px" }, "Past champions"),
     [t, ...eds].sort((a, b) => b.annee - a.annee).map(x => h("button", { class: "m", style: "width:100%;text-align:left", onclick: () => { if (x.id !== t.id) replace(LvTourn, x.id); } }, h("div", { class: "grow" }, String(x.annee)), h("b", { style: isUs(x.champion) ? "color:#c6f432" : "" }, x.champion || (x.annee === curYear() ? "in progress" : "—"))))) : null;
   add(view, head, h("div", { class: "scroll" }, gt, wrap, pal, h("div", { style: "height:30px" })));
-  top.static = !!(ms && !ms.erreur); /* les tours changent sur place, sans tout redessiner */
+  top.static = !!(ms && !ms.erreur) && !attente; /* les tours changent sur place, sans tout redessiner */
   return view;
 }
 
