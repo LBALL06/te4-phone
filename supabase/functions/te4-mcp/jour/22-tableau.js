@@ -17,7 +17,7 @@ J.texteTableau = function (tab, opts) {
       const ligne = m.res && m.res.vainqueur
         ? `${m.res.vainqueur} bat ${m.res.vainqueur === m.a ? m.b : m.a} ${m.res.score || ""}${m.res.date ? " (" + J.dateCourte(m.res.date) + ")" : ""}`.replace(/\s+\(/, " (")
         : `${m.aLabel} – ${m.bLabel} : à jouer`;
-      if (avec) parcours.push(`${nomT(t)} : ${ligne}`);
+      if (avec) { parcours.push(`${nomT(t)} : ${ligne}`); if (o.deroule && m.res && m.res.vainqueur && (!o.tour || t === o.tour || nomT(t) === o.tour)) { const d = J.texteDeroule(m.a, m.b, m.res.vainqueur, m.res.score); if (d) parcours.push(d.split("\n").map(x => "    " + x).join("\n")); } }
       if (k >= depuis) (L[k] = L[k] || []).push(ligne);
     }
   });
@@ -38,7 +38,13 @@ J.texteListe = function (ms, o) {
   const out = [], fin = (par.F || []).find(m => m.vainqueur);
   if (fin) out.push(`Vainqueur : ${fin.vainqueur}.`);
   for (const t of tours.slice(0, o && o.tour ? Math.max(1, tours.indexOf(o.tour) + 1) : 4)) out.push(`${t} :`, ...par[t].map(m => "- " + lig(m)));
-  if (suivi) { const p = ms.filter(m => [m.joueur_a, m.joueur_b].some(n => n && J.slug(n).includes(suivi))); if (p.length) out.push("", `Le parcours de ${o.joueur} :`, ...p.map(m => `- ${m.tour} : ${lig(m)}`)); }
+  if (suivi) {
+    const p = ms.filter(m => [m.joueur_a, m.joueur_b].some(n => n && J.slug(n).includes(suivi)));
+    if (p.length) out.push("", `Le parcours de ${o.joueur} :`, ...p.flatMap(m => {
+      const d = o.deroule && m.vainqueur && (!o.tour || m.tour === o.tour) ? J.texteDeroule(m.joueur_a, m.joueur_b, m.vainqueur, m.score) : null;
+      return [`- ${m.tour} : ${lig(m)}`].concat(d ? [d.split("\n").map(x => "    " + x).join("\n")] : []);
+    }));
+  }
   return out.join("\n");
 };
 J.outilTableau = async function (code, args, rpc) {
@@ -70,8 +76,8 @@ J.outilTableau = async function (code, args, rpc) {
       }
     }
     if (!tab) continue;
-    blocs.push(`${titre} ${L0.annee} — ${circuit === "WTA" ? "simple dames" : "simple messieurs"}\n${J.texteTableau(tab, { tour: args.tour, joueur: args.joueur })}`);
+    blocs.push(`${titre} ${L0.annee} — ${circuit === "WTA" ? "simple dames" : "simple messieurs"}\n${J.texteTableau(tab, { tour: args.tour, joueur: args.joueur, deroule: !!args.deroule })}`);
   }
   if (!blocs.length) return { texte: `« ${cherche} » ${L0.annee} : aucun tableau ni résultat dans la base pour l'instant.` };
-  return { texte: blocs.join("\n\n") + "\n\nCe sont les résultats officiels de la partie (base). Un score qui manque ne s'invente pas : dis-le en hors-jeu." };
+  return { texte: blocs.join("\n\n") + "\n\nCe sont les résultats officiels de la partie (base). Un score qui manque ne s'invente pas : dis-le en hors-jeu." + (args.deroule ? " Le déroulé est celui de la partie (toujours le même) : les jeux et les breaks sont fixés, les points se racontent." : "") };
 };

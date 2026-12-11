@@ -44,3 +44,43 @@ end;
 $$;
 revoke all on function public.gpt_tableau(text, int, text[]) from public;
 grant execute on function public.gpt_tableau(text, int, text[]) to anon, authenticated;
+
+-- Les réactions (emojis) de Lucas sur ses messages : lireCarnet les transmet au narrateur, une seule fois chacune.
+-- Le téléphone les garde dans save/reacts ({ r: { id du message : emoji } }) ; le serveur garde ce qu'il a déjà transmis (serveur/reacts-vus).
+create or replace function public.gpt_reactions(code text)
+returns jsonb
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  cur jsonb; vus jsonb; nouv jsonb;
+begin
+  if not exists (select 1 from prive.cle k where k.valeur = code) then
+    raise exception 'code faux' using errcode = '28000';
+  end if;
+  select s.data->'r' into cur from public.carnet s where s.collection = 'save' and s.id = 'reacts';
+  select s.data->'r' into vus from public.carnet s where s.collection = 'serveur' and s.id = 'reacts-vus';
+  cur := coalesce(cur, '{}'::jsonb);
+  -- la première fois : ce qui existe déjà est d'avant (des jours passés), rien n'est transmis
+  if vus is null then
+    insert into public.carnet (collection, id, data, de_lucas, lu) values ('serveur', 'reacts-vus', jsonb_build_object('r', cur), false, true)
+    on conflict (collection, id) do update set data = excluded.data, maj = now();
+    return '[]'::jsonb;
+  end if;
+  select coalesce(jsonb_agg(jsonb_build_object('id', z.k, 'emoji', z.v, 'message', z.msg,
+           -- les noms affichés dans le téléphone (un groupe, un contact)
+           'conv_nom', coalesce((select g->>'nom' from public.base_telephone t, jsonb_array_elements(t.data) g where t.id = 'groups' and g->>'id' = z.msg->>'conv' limit 1),
+                                (select c->>'full' from public.base_telephone t, jsonb_array_elements(t.data) c where t.id = 'contacts' and c->>'id' = z.msg->>'conv' limit 1)),
+           'de_nom', coalesce((select c->>'full' from public.base_telephone t, jsonb_array_elements(t.data) c where t.id = 'contacts' and c->>'id' = z.msg->>'de' limit 1),
+                              (select t.data->>(z.msg->>'de') from public.base_telephone t where t.id = 'extra')))), '[]'::jsonb)
+    into nouv
+    from (select e.k, e.v, coalesce((select m.data from public.carnet m where m.collection = 'msgs' and m.id = e.k),
+                                    (select x from public.base_telephone t, jsonb_array_elements(t.data) x where t.id = 'msgs' and x->>'id' = e.k limit 1)) as msg
+            from jsonb_each_text(cur) e(k, v) where (vus->>e.k) is distinct from e.v) z;
+  insert into public.carnet (collection, id, data, de_lucas, lu) values ('serveur', 'reacts-vus', jsonb_build_object('r', cur), false, true)
+  on conflict (collection, id) do update set data = excluded.data, maj = now();
+  return nouv;
+end;
+$$;
+revoke all on function public.gpt_reactions(text) from public;
+grant execute on function public.gpt_reactions(text) to anon, authenticated;

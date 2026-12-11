@@ -280,7 +280,16 @@ J.brief = function (C) {
   const circuit = J.vieDuCircuit(Object.assign({}, C, { siteEnLice: site.enLice.map(x => x.nom) }));
   if (circuit.length) { L.push(""); L.push("LE CIRCUIT AUJOURD'HUI (on l'apprend par le téléphone ou par quelqu'un ; ça ne devient un UE que si ça touche ta compagne) :"); for (const e of circuit) L.push(`- ${e.titre}${e.note ? " (" + e.note + ")" : ""}.`); }
   const remarquables = (C.matchsRecents || []).map(m => ({ m, r: J.scoreRemarquable(m) })).filter(x => x.r).slice(0, 4);
-  if (remarquables.length) { L.push(""); L.push("DES SCORES QUI RACONTENT QUELQUE CHOSE (le déroulé s'invente à partir du score, quand quelqu'un en parle) :"); for (const { m, r } of remarquables) L.push(`- ${m.vainqueur} bat ${m.vainqueur === m.joueur_a ? m.joueur_b : m.joueur_a} ${m.score} : ${r}.`); }
+  if (remarquables.length) {
+    // 1.1 : le déroulé ne s'invente plus : celui de la partie, tiré du score (24-deroule.js), toujours le même ; les points se racontent
+    L.push(""); L.push("DES SCORES QUI RACONTENT QUELQUE CHOSE (le déroulé est fixé : qui breake, quand, les jeux décisifs ; les points, les émotions, les réactions se racontent quand quelqu'un en parle) :");
+    for (const { m, r } of remarquables) {
+      L.push(`- ${m.vainqueur} bat ${m.vainqueur === m.joueur_a ? m.joueur_b : m.joueur_a} ${m.score} : ${r}.`);
+      const d = J.texteDeroule ? J.texteDeroule(m.joueur_a, m.joueur_b, m.vainqueur, m.score) : null;
+      if (d) L.push(d.split("\n").filter(x => !/^\(Entre parenth/.test(x)).map(x => "    " + x).join("\n"));
+    }
+    L.push("  (Pour un autre match : outil tableau, avec joueur et deroule.)");
+  }
   const tel = (C.actuDuJour || []).slice(0, 6);
   if (tel.length) { L.push(""); L.push("DANS LE TÉLÉPHONE AUJOURD'HUI (ce que tu peux lire, à son heure) :"); for (const a of tel) L.push(`- ${a.quand.slice(11)} ${a.titre}`); }
   // le compte X anonyme (14-anonymat.js) : le palier du jour, pour que le monde reste cohérent
