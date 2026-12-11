@@ -25,7 +25,7 @@ begin
     'etat', (select s.data from public.carnet s where s.collection = 'save' and s.id = 'state'),
     'fiches', coalesce((select jsonb_agg(jsonb_build_object('id', f.id, 'type', f.type, 'titre', f.titre, 'texte', f.texte, 'tags', f.tags, 'data', f.data))
         from public.base_fiches f
-        where f.type in ('ue', 'circuit', 'arelire', 'journaliste', 'entourage', 'cercles', 'programme', 'meteo-canon', 'noms', 'a-faire-te4', 'reglages-jour', 'wta-surfaces', 'wta-etat', 'wta-vivier', 'wta-regens-banque', 'wta-potentiels', 'reglages-regles', 'relation', 'relation-autres', 'relations-note')
+        where f.type in ('ue', 'circuit', 'arelire', 'journaliste', 'entourage', 'cercles', 'programme', 'meteo-canon', 'noms', 'a-faire-te4', 'reglages-jour', 'wta-surfaces', 'wta-etat', 'wta-vivier', 'wta-regens-banque', 'wta-potentiels', 'reglages-regles', 'relation', 'relation-autres', 'relations-note', 'sujets', 'technique', 'dossier')
            or (f.type = 'tableau' and coalesce(f.data->>'au', '9999') >= (least(jour, coalesce(depuis, jour)) - 2)::text)
            or (f.type = 'journee' and f.id >= 'journee-' || (jour - 400)::text and f.id < 'journee-' || jour::text)
            or (f.type = 'journee' and f.id = 'journee-' || jour::text)
@@ -63,6 +63,11 @@ begin
     'personnalites', coalesce((select jsonb_agg(split_part(f.titre, ' — ', 1)) from public.base_fiches f where f.type = 'personnalite'), '[]'::jsonb),
     -- leur personnalité (pour « À croiser » : comment la personne est, sans aller chercher)
     'persos', coalesce((select jsonb_agg(jsonb_build_object('nom', split_part(f.titre, ' — ', 1), 'texte', left(f.texte, 400))) from public.base_fiches f where f.type = 'personnalite'), '[]'::jsonb),
+    -- 1.1 : les matchs d'hier, partout (qui a parlé après son match : les déclas du brief)
+    'matchsHier', coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'circuit', m.circuit, 'tour', m.tour, 'date', m.date, 'a', m.joueur_a, 'b', m.joueur_b,
+          'vainqueur', m.vainqueur, 'score', m.score, 'tournoi', coalesce(t.nom, k.titre), 'categorie', coalesce(t.categorie, k.details->>'categorie')))
+        from public.base_matchs m left join public.base_tournois t on t.id = m.tournoi_id left join public.base_calendrier k on k.id = m.tournoi_id
+        where m.date = jour - 1 and m.vainqueur is not null), '[]'::jsonb),
     'actu', coalesce((select jsonb_agg(jsonb_build_object('quand', a.quand, 'titre', a.titre) order by a.quand)
         from public.base_actu a where a.quand like jour::text || '%'), '[]'::jsonb)
   ) into r;

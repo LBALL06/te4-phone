@@ -219,7 +219,14 @@ J.nouvelleJournee = async function (code, args, rpc) {
     sante, aFaireTE4: par("a-faire-te4").map(f => f.data), programmeTexte, odjAujourdhuiTexte, odjDemainTexte, joueurIci, wtaSecours, nouvellesTop75, retraitesWTA, nouvellesTop200, nouveauxTop75ATP,
     anonymat: ANO, persoDe: J.persosParCle ? J.persosParCle(X.persos, true) : (() => null), relations: REL ? REL.R : null, relNouveaux: REL ? REL.nouveaux : [], relNotes: REL ? REL.notesLues : []
   };
+  // 1.1 : qui parle (les déclas) et les sujets de conversation hors tennis (26-declas.js, 27-sujets.js)
+  try { C.declas = J.declasDuJour ? J.declasDuJour(Object.assign({}, C, { persos: X.persos || [], matchsHier: X.matchsHier || [], journees, odjDuJour: odjAujourdhui.map(f => f.data) })) : []; } catch (e) { C.declas = []; }
+  try {
+    const ent = ((une("entourage") || {}).personnes || []).filter(p => (p.presence || []).some(x => x.du <= date && x.au >= date)).map(p => p.court || p.nom);
+    C.sujets = J.sujetsDuJour ? J.sujetsDuJour({ date, sujetsBanque: une("sujets"), journees, presents: [String(noms.joueur || "").split(" ")[0]].concat(ent, args.avec_compagne ? [noms.partenaireCourt || noms.partenaire || ""] : []).filter(Boolean) }) : [];
+  } catch (e) { C.sujets = []; }
   const b = J.brief(C);
+  b.journee.declas = C.declas || []; b.journee.sujets = (C.sujets || []).map(s => s.id);
   // les tensions et les amitiés de la vie du circuit entrent dans les liens « entre eux » (13-relations.js)
   if (REL && J.lienEntreEux) {
     const liens = b.journee.circuit.filter(e => e.lien);

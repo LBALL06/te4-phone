@@ -143,22 +143,36 @@ J.monde = async function (code, rpc, opts) {
   if (E.depuis == null) { E.depuis = maint; change = true; }
   const W = { posts: [], actu: [], elements: [], resume: [], jour: etat.date || date };
   const evts = J.mEvenements(ctx, maint, E, N);
+  const chat = !!J.MONDE.chat;   // 1.1 : les réseaux s'écrivent dans le chat (25-chat.js) : de la matière, plus de posts de banque
   for (const ev of evts) {
     if (W.posts.length >= J.MONDE.parRun) break;
-    try { J.mMatch(ev, ctx, B, E, N, W); } catch (e) { W.resume.push("(un évènement n'a pas pu être traité : " + String(e && e.message || e).slice(0, 80) + ")"); }
+    try { if (chat) J.mMatiere(ev, ctx, B, E, N, W); else J.mMatch(ev, ctx, B, E, N, W); } catch (e) { W.resume.push("(un évènement n'a pas pu être traité : " + String(e && e.message || e).slice(0, 80) + ")"); }
     E.fait[ev.cle] = ev.date;
   }
-  if (J.mInstagram) try { J.mInstagram(ctx, B, E, N, W, maint); } catch (e) { /* rien : Instagram attendra l'appel suivant */ }
-  if (J.mAutres) try { J.mAutres(ctx, B, E, N, W, maint); } catch (e) { /* rien */ }
+  if (chat) {
+    try { J.mInstagramChat(ctx, B, E, N, W, maint); } catch (e) { /* rien : la prochaine fois */ }
+    try { J.mGroupes(ctx, E, N, maint); } catch (e) { /* rien */ }
+    try { J.mCreateurs(ctx, E, N, maint); } catch (e) { /* rien */ }
+    // l'ordre de jeu publié, le classement du lundi : ce que le compte officiel aurait posté devient de la matière
+    if (J.mAutres) try { const avant = W.posts.length; J.mAutres(ctx, B, E, N, W, maint); for (const p of W.posts.splice(avant)) { E.matiere = E.matiere || []; E.matiere.push({ cle: "autre|" + p.id, quand: J.mMin(p.quand.slice(0, 10), p.quand.slice(11, 16)), tier: "o", taille: "petit", ligne: `${p.nom} (@${p.compte}) : ${p.texte}`.replace(/\s+/g, " ").slice(0, 300) }); } } catch (e) { /* rien */ }
+    W.posts = [];
+    J.mMatiereGarder(E, maint);
+    change = true;
+  } else {
+    if (J.mInstagram) try { J.mInstagram(ctx, B, E, N, W, maint); } catch (e) { /* rien : Instagram attendra l'appel suivant */ }
+    if (J.mAutres) try { J.mAutres(ctx, B, E, N, W, maint); } catch (e) { /* rien */ }
+  }
   if (E._tus) { change = true; delete E._tus; }
+  // 1.1 : ce qui est à écrire maintenant (la file), seulement à la lecture du narrateur
+  const dues = chat && opts.lire ? J.fileDues(E, maint) : [];
   // ce que le narrateur doit savoir : gardé jusqu'à sa prochaine lecture (lireCarnet), même si le monde a tourné pendant ecrireCarnet
   let aDire = null;
   if (opts.lire) { aDire = (E.aDire || []).concat(W.resume); if ((E.aDire || []).length) change = true; E.aDire = []; }
   else if (W.resume.length) E.aDire = (E.aDire || []).concat(W.resume).slice(-25);
-  if (!W.posts.length && !W.actu.length && !W.elements.length && !evts.length && !change) return opts.lire ? { resume: aDire || [] } : null;
+  if (!W.posts.length && !W.actu.length && !W.elements.length && !evts.length && !change) return opts.lire || opts.tout ? { resume: aDire || [], dues, E, ctx, maint } : null;
   const r = await rpc("gpt_monde_ecrire", { code, posts: W.posts, actu: W.actu, elements: W.elements,
     fiches: [{ id: "monde-etat", type: "monde-etat", titre: "Le monde qui réagit : sa mémoire (ce qui est fait, les phrases sorties)", data: E }] });
-  return { ecrits: r, resume: opts.lire ? aDire : W.resume };
+  return { ecrits: r, resume: opts.lire ? aDire : W.resume, dues, E, maint, ctx };
 };
 
 // les matchs finis, pas encore traités, dans l'ordre où ils ont fini
@@ -180,6 +194,16 @@ J.mEvenements = function (ctx, maint, E, N) {
 J.mondeSur = async function (code, rpc, etat, lire) {
   if (!etat || !etat.date) return null;
   const r = await J.monde(code, rpc, { etat, lire: !!lire });
+  if (J.MONDE.chat) {
+    // 1.1 : ce qui est à écrire maintenant dans le téléphone (DM, réponses, groupes), et ce qu'il y a de nouveau pour un fil
+    if (!r || !lire) return null;
+    const out = {};
+    if ((r.dues || []).length) out.a_ecrire = { elements: r.dues.map(x => `${J.mHm(x.due)} — ${x.texte}`), consigne: "À écrire maintenant dans son téléphone, avec ecrireCarnet, chacun à son heure (jamais après heure_partie) : le serveur a décidé qui écrit, quand et de quoi ; toi, les mots. Une ligne de notification dans le récit, au plus, quand ça compte." };
+    const E = r.E || {}, depuis = E.dernierFil || 0, neuf = (E.matiere || []).filter(x => x.quand > depuis);
+    if (neuf.length) out.monde = `${neuf.length} chose${neuf.length > 1 ? "s" : ""} de nouveau dans le monde depuis le dernier fil (${neuf.slice(-3).map(x => x.ligne.split(" — ")[0]).join(" ; ")}). Si Lucas ouvre X ou Instagram : outil reseaux, matiere, avant d'écrire le fil dans le chat.`;
+    if (r.resume && r.resume.length) out.serveur = r.resume;
+    return Object.keys(out).length ? out : null;
+  }
   if (!r || !r.resume || !r.resume.length) return null;
   return { deja_poste: r.resume, consigne: "Le monde a déjà posté ça dans mon téléphone (posts, réponses, tendances, à leur heure) : ne le réécris pas. Tu n'écris que ce qu'il ne peut pas savoir : ce qui se dit ou se passe dans le récit." };
 };

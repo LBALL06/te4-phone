@@ -5,6 +5,7 @@
    Instagram : le fil, du plus récent au plus ancien. */
 const MONDE = { x: [], ig: [], tend: [], ok: false, at: 0, base: null };
 const JOURS_FIL = 3;
+const SON_COMPTE = window.TE4_SON_COMPTE = true;   /* 1.1 : seulement son compte (voir mondeSync ; apps2.js, les stories) */
 const MOIS_C = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 const kD = s => Number(String(s || "").replace(/[-: ]/g, "").slice(0, 12)) || 0;
 const nowD = () => { const n = now(); return n.date + " " + n.heure; };
@@ -163,6 +164,9 @@ function mondeSync() {
   if (trW.length < 6) trW = trAll.filter(p => kD(p.quand) <= k && kD(p.quand) >= k2 && prete(p)); /* trop peu sur 24 h : on prend 48 h */
   const tr = trW.sort((a, b) => ((b.stats && b.stats.posts) || 0) - ((a.stats && a.stats.posts) || 0));
   D.x.trends = tr.length ? tr.map(p => [p.texte, (p.sujet || "Sport") + " · Tendance", (p.stats && p.stats.posts_txt) || fmtN((p.stats && p.stats.posts) || 0)]) : B.trends;
+  /* 1.1 (11 déc. 2026, choix de Lucas) : X et Instagram ne montrent que son compte (ses posts, leurs chiffres, les réponses
+     dessous, ses DM). Le fil du monde se lit dans le récit, où le narrateur l'écrit ; plus rien du monde dans les fils du téléphone. */
+  if (SON_COMPTE) { D.x.feed = []; D.x.reserve = []; D.x.news = []; D.x.trends = []; MONDE.vieux = []; D.ig.feed = []; }
   /* le monde réagit tout seul pendant la partie (2.1) : le serveur écrit des posts à chaque réponse du narrateur ; on relit le tiroir
      toutes les minutes (et tout de suite si la fenêtre de dates ne couvre plus le jour de la partie) */
   if (MONDE.ok && MONDE.win && (((now().date < addDays(MONDE.win[0], 7) || now().date > addDays(MONDE.win[1], -2)) && Date.now() - MONDE.at > 20000) || Date.now() - MONDE.at > 60000)) mondeCharge();

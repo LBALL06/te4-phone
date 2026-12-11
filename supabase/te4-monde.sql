@@ -38,7 +38,19 @@ begin
         from public.base_fiches f
         where (f.type in ('odj', 'resultats-jour') and (f.data->>'date') between du::text and au::text)
            or (f.type = 'odj' and (f.data->>'date') = (au + 1)::text)
-           or f.type in ('monde-banque', 'monde-comptes', 'monde-etat', 'noms', 'abonnes')), '[]'::jsonb),
+           or f.type in ('monde-banque', 'monde-comptes', 'monde-etat', 'noms', 'abonnes', 'createurs', 'le-fil')
+           -- 1.1 : la journée d'aujourd'hui (les déclas du brief) pour l'outil reseaux
+           or (f.type = 'journee' and f.id = 'journee-' || au::text)), '[]'::jsonb),
+    -- 1.1 : les groupes WhatsApp et leurs membres, les contacts (qui répond dans un groupe), les messages des autres dans les groupes
+    'groupes', (select t.data from public.base_telephone t where t.id = 'groups'),
+    'contacts', coalesce((select jsonb_agg(jsonb_build_object('id', c->>'id', 'nom', c->>'nom', 'full', c->>'full', 'lang', c->>'lang', 'cat', c->>'cat'))
+        from public.base_telephone t, jsonb_array_elements(t.data) c where t.id = 'contacts'), '[]'::jsonb),
+    'groupeMsgs', coalesce((select jsonb_agg(jsonb_build_object('type', c.collection, 'id', c.id) || c.data order by c.cree)
+        from public.carnet c where c.collection = 'msgs' and not c.de_lucas and coalesce(c.data->>'conv', '') like 'g\_%'
+          and coalesce(c.data->>'date', '') >= (du - 2)::text), '[]'::jsonb),
+    'persosContacts', coalesce((select jsonb_agg(jsonb_build_object('nom', split_part(f.titre, ' — ', 1), 'texte', left(f.texte, 300)))
+        from public.base_fiches f where f.type = 'personnalite' and split_part(f.titre, ' — ', 1) in
+          (select c->>'full' from public.base_telephone t, jsonb_array_elements(t.data) c where t.id = 'contacts')), '[]'::jsonb),
     'matchs', coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'tournoi_id', m.tournoi_id, 'circuit', m.circuit, 'tour', m.tour, 'date', m.date,
         'a', m.joueur_a, 'b', m.joueur_b, 'vainqueur', m.vainqueur, 'score', m.score, 'stats', m.stats, 'source', m.source,
         'tournoi', m.tournoi_nom, 'categorie', m.categorie, 'surface', m.surface, 'taille', m.taille)) from m), '[]'::jsonb),

@@ -131,7 +131,7 @@ function IgMain(tab, top) {
     const sc = h("div", { class: "scroll" },
       h("div", { class: "igtop" }, h("div", { class: "lg" }, "Instagram"), h("button", { onclick: () => go(IgActivity) }, svg("heart")), h("button", { style: "position:relative", onclick: () => go(IgDM, "principal") }, svg("plane"), dmN ? h("span", { class: "badge", style: "position:absolute;top:-8px;right:-10px;background:#ff3040;color:#fff" }, dmN) : null)),
       h("div", { class: "stories" }, h("button", { class: "st", onclick: newStory }, h("div", { style: "position:relative" }, igAv("me", 64), h("span", { style: "position:absolute;right:-2px;bottom:-2px;width:22px;height:22px;border-radius:50%;background:#0095f6;border:2px solid #000;display:grid;place-items:center;font-weight:700" }, "+")), "Votre story"),
-        ["rolandgarros", "alexzverev123", "niketennis", "atptour", "arynasabalenka", "universtennis", "letweener", "wta", "lequipe"].map((u, i) => h("button", { class: "st", onclick: () => igStory(u) }, igAv(u, 60, flag(IGD, "seen", u) || i > 5 ? "seen" : "ring"), h("span", { class: "ell", style: "width:70px;text-align:center" }, u)))),
+        (window.TE4_SON_COMPTE ? [] : ["rolandgarros", "alexzverev123", "niketennis", "atptour", "arynasabalenka", "universtennis", "letweener", "wta", "lequipe"]).map((u, i) => h("button", { class: "st", onclick: () => igStory(u) }, igAv(u, 60, flag(IGD, "seen", u) || i > 5 ? "seen" : "ring"), h("span", { class: "ell", style: "width:70px;text-align:center" }, u)))),
       allPosts().map(p => igPostEl(p)),
       h("div", { style: "text-align:center;padding:26px 20px 30px" }, h("div", { style: "font-size:34px" }, "✓"), h("div", { style: "font-weight:600" }, "Vous êtes à jour"), h("div", { class: "small mute" }, "Vous avez vu toutes les nouvelles publications de ces derniers jours.")));
     v.append(sc); top.update = () => { saveScroll(); render({ noanim: true }); };
@@ -268,7 +268,7 @@ function IgActivity() {
   const it = (u, txt, when, img) => h("button", { class: "li", onclick: () => openProfile(u) }, igAv(u, 44), h("div", { class: "grow small" }, h("b", null, u + " "), txt, h("span", { class: "mute" }, " " + when)), img ? h("div", { style: "width:44px;height:44px;overflow:hidden" }, igTile(img, true)) : null);
   return h("div", { class: "view ig" }, h("div", { class: "row", style: "padding:56px 14px 10px;gap:12px" }, igBack(), h("b", { style: "font-size:20px" }, "Notifications")), h("div", { class: "scroll" },
     h("div", { class: "sec", style: "color:#fff;text-transform:none;font-size:16px;font-weight:700" }, "Aujourd'hui"),
-    it("rolandgarros", "vous a identifié(e) dans une publication.", "32 min", D.ig.feed[0].img),
+    it("rolandgarros", "vous a identifié(e) dans une publication.", "32 min", (D.ig.feed[0] || {}).img),
     it("atptour", "vous a identifié(e) dans une publication.", "3 h", { k: "txt", l: "98", bg: "#0b1f3a" }),
     it("universtennis", "vous a mentionné(e) dans un commentaire.", "4 h"),
     h("div", { class: "sec", style: "color:#fff;text-transform:none;font-size:16px;font-weight:700" }, "Cette semaine"),

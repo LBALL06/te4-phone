@@ -1418,7 +1418,7 @@ function IgMain(tab, top) {
     const sc = h("div", { class: "scroll" },
       h("div", { class: "igtop" }, h("div", { class: "lg" }, "Instagram"), h("button", { onclick: () => go(IgActivity) }, svg("heart")), h("button", { style: "position:relative", onclick: () => go(IgDM, "principal") }, svg("plane"), dmN ? h("span", { class: "badge", style: "position:absolute;top:-8px;right:-10px;background:#ff3040;color:#fff" }, dmN) : null)),
       h("div", { class: "stories" }, h("button", { class: "st", onclick: newStory }, h("div", { style: "position:relative" }, igAv("me", 64), h("span", { style: "position:absolute;right:-2px;bottom:-2px;width:22px;height:22px;border-radius:50%;background:#0095f6;border:2px solid #000;display:grid;place-items:center;font-weight:700" }, "+")), "Votre story"),
-        ["rolandgarros", "alexzverev123", "niketennis", "atptour", "arynasabalenka", "universtennis", "letweener", "wta", "lequipe"].map((u, i) => h("button", { class: "st", onclick: () => igStory(u) }, igAv(u, 60, flag(IGD, "seen", u) || i > 5 ? "seen" : "ring"), h("span", { class: "ell", style: "width:70px;text-align:center" }, u)))),
+        (window.TE4_SON_COMPTE ? [] : ["rolandgarros", "alexzverev123", "niketennis", "atptour", "arynasabalenka", "universtennis", "letweener", "wta", "lequipe"]).map((u, i) => h("button", { class: "st", onclick: () => igStory(u) }, igAv(u, 60, flag(IGD, "seen", u) || i > 5 ? "seen" : "ring"), h("span", { class: "ell", style: "width:70px;text-align:center" }, u)))),
       allPosts().map(p => igPostEl(p)),
       h("div", { style: "text-align:center;padding:26px 20px 30px" }, h("div", { style: "font-size:34px" }, "✓"), h("div", { style: "font-weight:600" }, "Vous êtes à jour"), h("div", { class: "small mute" }, "Vous avez vu toutes les nouvelles publications de ces derniers jours.")));
     v.append(sc); top.update = () => { saveScroll(); render({ noanim: true }); };
@@ -1555,7 +1555,7 @@ function IgActivity() {
   const it = (u, txt, when, img) => h("button", { class: "li", onclick: () => openProfile(u) }, igAv(u, 44), h("div", { class: "grow small" }, h("b", null, u + " "), txt, h("span", { class: "mute" }, " " + when)), img ? h("div", { style: "width:44px;height:44px;overflow:hidden" }, igTile(img, true)) : null);
   return h("div", { class: "view ig" }, h("div", { class: "row", style: "padding:56px 14px 10px;gap:12px" }, igBack(), h("b", { style: "font-size:20px" }, "Notifications")), h("div", { class: "scroll" },
     h("div", { class: "sec", style: "color:#fff;text-transform:none;font-size:16px;font-weight:700" }, "Aujourd'hui"),
-    it("rolandgarros", "vous a identifié(e) dans une publication.", "32 min", D.ig.feed[0].img),
+    it("rolandgarros", "vous a identifié(e) dans une publication.", "32 min", (D.ig.feed[0] || {}).img),
     it("atptour", "vous a identifié(e) dans une publication.", "3 h", { k: "txt", l: "98", bg: "#0b1f3a" }),
     it("universtennis", "vous a mentionné(e) dans un commentaire.", "4 h"),
     h("div", { class: "sec", style: "color:#fff;text-transform:none;font-size:16px;font-weight:700" }, "Cette semaine"),
@@ -3029,6 +3029,8 @@ async function bread(fs) {
     go(DImport);
   } catch (e) { console.error(e); toast("Fichier illisible"); }
 }
+/* les fiches que le jeu écrit pendant les chats : un import les crée si elles manquent, sans jamais les remplacer (1.1) */
+const BJEU = /^(odj-|tableau-|resultats-|wtapts-|wta-etat$|wta-vivier$|journee-|srv-|a-faire-claude|relations-note$|rel-|relx-|monde-etat$|monde-memoire$|anonymat-x$|technique-)/;
 function DImport() {
   const p = BX.pending;
   if (!p) return bview("Importer", "Données", h("div", { class: "li small mute" }, "Rien à importer"));
@@ -3073,8 +3075,14 @@ function DImport() {
           const part = []; let size = 0;
           while (i < t.lignes.length && part.length < 400 && (size < 200000 || !part.length)) { const l = t.lignes[i++]; size += JSON.stringify(l).length; part.push(l); }
           /* « ajout » : seulement ce qui manque (ce que le serveur a changé pendant le jeu ne bouge pas) */
-          const { error } = await sbq().from(t.table).upsert(part, { onConflict: meta.pk, defaultToNull: false, ignoreDuplicates: t.mode === "ajout" });
-          if (error) throw error;
+          /* 1.1 (11 déc. 2026) : ce que le jeu écrit pendant les chats (tableaux, résultats du jour, journées, relations, état de la WTA…)
+             n'est jamais remplacé par un import, quel que soit son mode : un vieux fichier avait remis le tableau dames de Roland-Garros au 1er juin */
+          const jeu = t.table === "base_fiches" ? part.filter(l => BJEU.test(String(l.id || ""))) : [], autres = jeu.length ? part.filter(l => !jeu.includes(l)) : part;
+          for (const [lot, garder] of [[autres, t.mode === "ajout"], [jeu, true]]) {
+            if (!lot.length) continue;
+            const { error } = await sbq().from(t.table).upsert(lot, { onConflict: meta.pk, defaultToNull: false, ignoreDuplicates: garder });
+            if (error) throw error;
+          }
           done += part.length;
           prog.textContent = meta.l + " : " + nfr(done) + " / " + nfr(total);
         }
@@ -4003,6 +4011,7 @@ function AtpTourn(t, top) {
    Instagram : le fil, du plus récent au plus ancien. */
 const MONDE = { x: [], ig: [], tend: [], ok: false, at: 0, base: null };
 const JOURS_FIL = 3;
+const SON_COMPTE = window.TE4_SON_COMPTE = true;   /* 1.1 : seulement son compte (voir mondeSync ; apps2.js, les stories) */
 const MOIS_C = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 const kD = s => Number(String(s || "").replace(/[-: ]/g, "").slice(0, 12)) || 0;
 const nowD = () => { const n = now(); return n.date + " " + n.heure; };
@@ -4161,6 +4170,9 @@ function mondeSync() {
   if (trW.length < 6) trW = trAll.filter(p => kD(p.quand) <= k && kD(p.quand) >= k2 && prete(p)); /* trop peu sur 24 h : on prend 48 h */
   const tr = trW.sort((a, b) => ((b.stats && b.stats.posts) || 0) - ((a.stats && a.stats.posts) || 0));
   D.x.trends = tr.length ? tr.map(p => [p.texte, (p.sujet || "Sport") + " · Tendance", (p.stats && p.stats.posts_txt) || fmtN((p.stats && p.stats.posts) || 0)]) : B.trends;
+  /* 1.1 (11 déc. 2026, choix de Lucas) : X et Instagram ne montrent que son compte (ses posts, leurs chiffres, les réponses
+     dessous, ses DM). Le fil du monde se lit dans le récit, où le narrateur l'écrit ; plus rien du monde dans les fils du téléphone. */
+  if (SON_COMPTE) { D.x.feed = []; D.x.reserve = []; D.x.news = []; D.x.trends = []; MONDE.vieux = []; D.ig.feed = []; }
   /* le monde réagit tout seul pendant la partie (2.1) : le serveur écrit des posts à chaque réponse du narrateur ; on relit le tiroir
      toutes les minutes (et tout de suite si la fenêtre de dates ne couvre plus le jour de la partie) */
   if (MONDE.ok && MONDE.win && (((now().date < addDays(MONDE.win[0], 7) || now().date > addDays(MONDE.win[1], -2)) && Date.now() - MONDE.at > 20000) || Date.now() - MONDE.at > 60000)) mondeCharge();
