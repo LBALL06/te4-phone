@@ -198,7 +198,7 @@ J.mondeSur = async function (code, rpc, etat, lire) {
     // 1.1 : ce qui est à écrire maintenant dans le téléphone (DM, réponses, groupes), et ce qu'il y a de nouveau pour un fil
     if (!r || !lire) return null;
     const out = {};
-    if ((r.dues || []).length) out.a_ecrire = { elements: r.dues.map(x => `${J.mHm(x.due)} — ${x.texte}`), consigne: "À écrire maintenant dans son téléphone, avec ecrireCarnet, chacun à son heure (jamais après heure_partie) : le serveur a décidé qui écrit, quand et de quoi ; toi, les mots. Une ligne de notification dans le récit, au plus, quand ça compte." };
+    if ((r.dues || []).length) out.a_ecrire = { elements: r.dues.map(x => `${J.mQuand(x.due).slice(0, 10) === J.mQuand(r.maint).slice(0, 10) ? "" : "le " + J.dateLongue(J.mQuand(x.due).slice(0, 10)) + " à "}${J.mHm(x.due)} — ${x.texte}`), consigne: "À écrire maintenant dans son téléphone, avec ecrireCarnet, chacun à son heure (jamais après heure_partie) : le serveur a décidé qui écrit, quand et de quoi ; toi, les mots. Une ligne de notification dans le récit, au plus, quand ça compte." };
     const E = r.E || {}, depuis = E.dernierFil || 0, neuf = (E.matiere || []).filter(x => x.quand > depuis);
     if (neuf.length) out.monde = `${neuf.length} chose${neuf.length > 1 ? "s" : ""} de nouveau dans le monde depuis le dernier fil (${neuf.slice(-3).map(x => x.ligne.split(" — ")[0]).join(" ; ")}). Si Lucas ouvre X ou Instagram : outil reseaux, matiere, avant d'écrire le fil dans le chat.`;
     if (r.resume && r.resume.length) out.serveur = r.resume;

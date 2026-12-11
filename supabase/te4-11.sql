@@ -129,3 +129,45 @@ revoke all on function public.gpt_technique_lire(text) from public;
 revoke all on function public.gpt_technique_ecrire(text, jsonb) from public;
 grant execute on function public.gpt_technique_lire(text) to anon, authenticated;
 grant execute on function public.gpt_technique_ecrire(text, jsonb) to anon, authenticated;
+
+-- ---------------------------------------------------------------------------------------------------------------
+-- Écrire (1.1) : un message envoyé à un groupe sous son nom (« Grand Slam Player Advisory Council ») plutôt que son id
+-- (g_council) partait dans une conversation à part : le nom est ramené à l'id du groupe. (Remplace celle de te4-phone.sql.)
+create or replace function public.gpt_ecrire(code text, heure_partie jsonb default null, elements jsonb default '[]'::jsonb)
+returns jsonb
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  n int := 0;
+  t bigint := (extract(epoch from clock_timestamp()) * 1000)::bigint;
+begin
+  if not exists (select 1 from prive.cle k where k.valeur = code) then
+    raise exception 'code faux' using errcode = '28000';
+  end if;
+  if heure_partie is not null and jsonb_typeof(heure_partie) = 'object' then
+    insert into public.carnet (collection, id, data, de_lucas, lu)
+    values ('save', 'state', heure_partie, false, true)
+    on conflict (collection, id) do update
+      set data = public.carnet.data || excluded.data, maj = now();
+  end if;
+  if elements is not null and jsonb_typeof(elements) = 'array' then
+    insert into public.carnet (collection, data, de_lucas, lu)
+    select e->>'type',
+           case when e->>'type' = 'msgs' and g.id is not null then jsonb_set((e - 'type'), '{conv}', to_jsonb(g.id)) else (e - 'type') end
+             || jsonb_build_object('c', t), false, true
+    from jsonb_array_elements(elements) e
+    left join lateral (
+      select x->>'id' as id from public.base_telephone b, jsonb_array_elements(case when jsonb_typeof(b.data) = 'array' then b.data else '[]'::jsonb end) x
+      where b.id = 'groups' and lower(btrim(x->>'nom')) = lower(btrim(e->>'conv')) and x->>'id' <> (e->>'conv') limit 1
+    ) g on true
+    where jsonb_typeof(e) = 'object'
+      and e->>'type' ~ '^[a-z_]{2,20}$'
+      and e->>'type' not in ('save', 'notes', 'photos');
+    get diagnostics n = row_count;
+  end if;
+  return jsonb_build_object('ecrits', n, 'heure_partie', (select s.data from public.carnet s where s.collection = 'save' and s.id = 'state'));
+end;
+$$;
+revoke all on function public.gpt_ecrire(text, jsonb, jsonb) from public;
+grant execute on function public.gpt_ecrire(text, jsonb, jsonb) to anon, authenticated;

@@ -38,16 +38,21 @@ begin
         from public.base_fiches f
         where (f.type in ('odj', 'resultats-jour') and (f.data->>'date') between du::text and au::text)
            or (f.type = 'odj' and (f.data->>'date') = (au + 1)::text)
-           or f.type in ('monde-banque', 'monde-comptes', 'monde-etat', 'noms', 'abonnes', 'createurs', 'le-fil')
+           or f.type in ('monde-banque', 'monde-comptes', 'monde-etat', 'noms', 'abonnes', 'createurs', 'le-fil', 'monde-reglages')
            -- 1.1 : la journée d'aujourd'hui (les déclas du brief) pour l'outil reseaux
            or (f.type = 'journee' and f.id = 'journee-' || au::text)), '[]'::jsonb),
     -- 1.1 : les groupes WhatsApp et leurs membres, les contacts (qui répond dans un groupe), les messages des autres dans les groupes
     'groupes', (select t.data from public.base_telephone t where t.id = 'groups'),
+    'igConvs', coalesce((select jsonb_object_agg(x->>'id', x->>'u') from public.base_telephone t,
+        jsonb_array_elements(coalesce(t.data->'dm'->'invitations', '[]'::jsonb) || coalesce(t.data->'dm'->'principal', '[]'::jsonb)) x
+        where t.id = 'ig' and x->>'id' is not null and x->>'u' is not null), '{}'::jsonb),
     'contacts', coalesce((select jsonb_agg(jsonb_build_object('id', c->>'id', 'nom', c->>'nom', 'full', c->>'full', 'lang', c->>'lang', 'cat', c->>'cat'))
         from public.base_telephone t, jsonb_array_elements(t.data) c where t.id = 'contacts'), '[]'::jsonb),
     'groupeMsgs', coalesce((select jsonb_agg(jsonb_build_object('type', c.collection, 'id', c.id) || c.data order by c.cree)
-        from public.carnet c where c.collection = 'msgs' and not c.de_lucas and coalesce(c.data->>'conv', '') like 'g\_%'
-          and coalesce(c.data->>'date', '') >= (du - 2)::text), '[]'::jsonb),
+        from public.carnet c where c.collection = 'msgs' and not c.de_lucas
+          and (coalesce(c.data->>'conv', '') like 'g\_%' or exists (select 1 from public.base_telephone t, jsonb_array_elements(t.data) g
+                 where t.id = 'groups' and lower(g->>'nom') = lower(c.data->>'conv')))
+          and coalesce(c.data->>'date', '') >= (du - 4)::text), '[]'::jsonb),
     'persosContacts', coalesce((select jsonb_agg(jsonb_build_object('nom', split_part(f.titre, ' — ', 1), 'texte', left(f.texte, 300)))
         from public.base_fiches f where f.type = 'personnalite' and split_part(f.titre, ' — ', 1) in
           (select c->>'full' from public.base_telephone t, jsonb_array_elements(t.data) c where t.id = 'contacts')), '[]'::jsonb),
@@ -82,7 +87,7 @@ begin
         from public.base_posts p where p.quand >= (du - 7)::text and p.quand <= (au + 1)::text || ' 23:59'), '[]'::jsonb),
     'carnet', coalesce((select jsonb_agg(jsonb_build_object('type', c.collection, 'id', c.id) || c.data order by c.cree)
         from public.carnet c where c.de_lucas and c.collection in ('posts', 'tweets', 'msgs', 'comments')
-          and coalesce(c.data->>'date', '') >= (du - 2)::text), '[]'::jsonb)
+          and coalesce(c.data->>'date', '') >= (du - 6)::text), '[]'::jsonb)
   ) into r;
   return r;
 end;

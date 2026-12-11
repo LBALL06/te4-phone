@@ -62,7 +62,7 @@ J.dmContexte = sit => sit.titre ? { match: 3, enc: 1.5, flirt: 1.2, critique: 0.
 J.dmFile = function (E, cle, quand0, k, sit, r, B, pris, contexte) {
   for (let i = 0; i < k; i++) {
     const nat = J.tirerPoids(J.DM_NATURE, r, J.dmContexte(sit)), acc = J.DM_ACCORD[nat[2]];
-    const qui = J.tirerPoids(acc ? J.DM_QUI.filter(q => acc.includes(q[2])) : J.DM_QUI.filter(q => q[2] !== "spam"), r);
+    const qui = J.tirerPoids(acc ? J.DM_QUI.filter(q => acc.includes(q[2])) : J.DM_QUI.filter(q => q[2] !== "spam" && q[2] !== "troll"), r);
     const lang = J.mLangueFan(r), pseudo = J.mPseudo(lang, r, B, pris);
     const due = J.pasLaNuit(quand0 + J.mEntre(r, 5, 300), r);
     J.fileAjouter(E, { id: "dm|" + cle + "|" + i, due, quoi: "dm", texte: `Un DM Instagram arrive dans ses demandes (Invitations) : @${pseudo}, ${qui[0]}, écrit en ${({ en: "anglais", fr: "français", es: "espagnol", it: "italien", de: "allemand", ru: "russe" })[lang] || lang} : ${nat[0]}${contexte ? " (" + contexte + ")" : ""}. Écris-le avec ecrireCarnet (msgs, app ig, conv « ${pseudo} », de « ${pseudo} »), dans sa langue, à son ton, jamais générique : il parle de quelque chose de précis.` });
@@ -104,15 +104,17 @@ J.mInstagramChat = function (ctx, B, E, N, W, maint) {
   const suivis = new Set(((ctx.proches || []).map(x => x.handle)).concat(Object.values((B && B.divers && B.divers.igJoueurs) || {})).filter(Boolean).map(x => String(x).toLowerCase()));
   const parConv = {};
   for (const x of car.filter(x => x.type === "msgs" && x.app === "ig" && x.date && x.conv && !suivis.has(String(x.conv).replace(/^ig_u_/, "").toLowerCase()))) (parConv[x.conv] = parConv[x.conv] || []).push(x);
+  const ignorer = new Set((((ctx.fiches || []).find(f => f.type === "monde-reglages") || {}).data || {}).ignorer || []);
   for (const [conv, ms] of Object.entries(parConv)) for (const msg of ms) {
+    if (ignorer.has(conv)) continue;
     const t0 = quandDe(msg);
     if (t0 == null || t0 > maint || E.rep[msg.id]) continue;
     E.rep[msg.id] = msg.date;
     const deja = E.rep["c|" + conv] || 0; E.rep["c|" + conv] = deja + 1;
     if (deja >= 3) continue;
-    const r = J.rnd("rep|" + msg.id), pseudo = String(conv).replace(/^ig_u_/, ""), x = r.random();
-    const capture = deja ? "" : x < 0.6 ? " Il fait une capture et la met en story." : r.random() < 0.75 ? " Il poste la capture sur X, et elle tourne (des milliers de likes) : ça se dira si Lucas ouvre X." : " Il poste la capture sur X ; elle ne va pas loin.";
-    J.fileAjouter(E, { id: "rep|" + msg.id, due: t0 + J.mEntre(r, 2, 15), quoi: "fan", texte: `@${pseudo} a reçu sa réponse en DM (« ${String(msg.texte || "").slice(0, 80)} ») : il répond, il ne s'y attendait pas (${deja ? "un message" : "un à trois messages"}), dans sa langue.${capture} Écris-le avec ecrireCarnet (msgs, app ig, conv « ${conv} », de « ${pseudo} »).` });
+    const r = J.rnd("rep|" + msg.id), pseudo = (ctx.igConvs || {})[conv] || String(conv).replace(/^ig_u_/, ""), x = r.random();
+    const capture = deja ? "" : x < 0.6 ? " Une capture, mise en story." : r.random() < 0.75 ? " La capture part sur X, et elle tourne (des milliers de likes) : ça se dira si Lucas ouvre X." : " La capture part sur X ; elle ne va pas loin.";
+    J.fileAjouter(E, { id: "rep|" + msg.id, due: t0 + J.mEntre(r, 2, 15), quoi: "fan", texte: `@${pseudo} a reçu sa réponse en DM (« ${String(msg.texte || "").slice(0, 80)} ») : une réponse incrédule, on ne s'y attendait pas (${deja ? "un message" : "un à trois messages"}), dans sa langue.${capture} Écris-le avec ecrireCarnet (msgs, app ig, conv « ${conv} », de « ${pseudo} »).` });
   }
   // ses posts Instagram : les commentaires dessous (son compte, donc dans le téléphone), écrits par le narrateur, plus par la banque
   E.ig = E.ig || {}; E.tw = E.tw || {};
@@ -145,7 +147,7 @@ J.mInstagramChat = function (ctx, B, E, N, W, maint) {
 J.GROUPES = {
   famille: { p: 0.6, d: [3, 90], vite: { papa: 0.85, maman: 0.85 } },
   equipe: { p: 0.7, d: [2, 40] },
-  council: { p: 0.5, d: [15, 300], question: 0.75 },
+  council: { p: 0.3, d: [15, 300], question: 0.75 },
   autre: { p: 0.6, d: [5, 120] }
 };
 J.sortGroupe = g => /council/i.test(g.id + g.nom) ? "council" : /^g_(balls|famille)$/.test(g.id) ? "famille" : ["team", "tournoi", "voyage", "medical", "perf", "medias", "admin", "business"].includes(g.id) ? "equipe" : "autre";
@@ -158,8 +160,11 @@ J.mGroupes = function (ctx, E, N, maint) {
   // la compagne ne répond jamais à la place du joueur dans un groupe : elle a sa propre scène
   const sesNoms = [N.compagne, N.compagneCourt].filter(Boolean).map(J.norm);
   const exclus = new Set([N.compagne].filter(Boolean).map(J.slug).concat(Object.values(contacts).filter(c => sesNoms.includes(J.norm(c.full || "")) || sesNoms.includes(J.norm(c.nom || ""))).map(c => c.id)));
-  const msgs = (ctx.carnet || []).filter(x => x.type === "msgs" && String(x.conv || "").length && groupes.some(g => g.id === x.conv)).map(x => Object.assign({ lucas: true }, x))
-    .concat((ctx.groupeMsgs || []).map(x => Object.assign({ lucas: false }, x)));
+  // un groupe peut avoir été écrit sous son nom (« Grand Slam Player Advisory Council ») plutôt que son id : c'est le même
+  const parNom = {}; for (const g of groupes) { parNom[J.norm(g.id)] = g.id; parNom[J.norm(g.nom || "")] = g.id; }
+  const idDe = conv => parNom[J.norm(conv || "")] || null;
+  const msgs = (ctx.carnet || []).filter(x => x.type === "msgs" && idDe(x.conv)).map(x => Object.assign({ lucas: true }, x, { conv: idDe(x.conv) }))
+    .concat((ctx.groupeMsgs || []).filter(x => idDe(x.conv)).map(x => Object.assign({ lucas: false }, x, { conv: idDe(x.conv) })));
   const dep = E.depuis != null ? E.depuis : maint;
   for (const msg of msgs) {
     const t0 = J.mMin(msg.date, String(msg.heure || "12:00").padStart(5, "0"));
@@ -169,14 +174,19 @@ J.mGroupes = function (ctx, E, N, maint) {
     const g = groupes.find(x => x.id === msg.conv), sorte = J.sortGroupe(g), P = J.GROUPES[sorte], r = J.rnd("gr|" + msg.id);
     const question = /\?/.test(String(msg.texte || ""));
     const deja = new Set(msgs.filter(y => y.conv === msg.conv && J.mMin(y.date, String(y.heure || "12:00").padStart(5, "0")) > t0).map(y => y.de));
-    const auteur = msg.lucas ? null : msg.de;
-    const candidats = (g.membres || []).filter(id => !exclus.has(id) && id !== auteur && !deja.has(id) && !(contacts[id] && (deja.has(contacts[id].full) || deja.has(contacts[id].nom))) && !(id === "coord" && !question));
+    const auteur = msg.lucas ? null : msg.de, nA = J.norm(auteur || "");
+    const estAuteur = id => auteur && (id === auteur || (contacts[id] && (J.norm(contacts[id].full || "") === nA || J.norm(contacts[id].nom || "") === nA)) || (id === "coord" && /council|coord|secr/i.test(auteur)));
+    // une question du secrétariat à tout le groupe (une date, une disponibilité) : presque tout le monde répond, un peu après
+    const appel = sorte === "council" && !msg.lucas && /council|coord|secr/i.test(auteur || "") && question;
+    // le message de quelqu'un d'autre ne fait répondre que s'il pose une question (récente) ou si c'est un appel du secrétariat
+    if (!msg.lucas && !appel && !(question && t0 > maint - 1440)) continue;
+    const candidats = (g.membres || []).filter(id => !exclus.has(id) && !estAuteur(id) && !deja.has(id) && !(contacts[id] && (deja.has(contacts[id].full) || deja.has(contacts[id].nom))) && !(id === "coord" && !question));
     let n = 0;
     for (const id of candidats) {
-      if (n >= 4) break;
-      const p = (P.vite && P.vite[id]) || (question && P.question) || P.p;
-      if (r.random() >= (msg.lucas ? p : p * 0.7)) continue;
-      const c = contacts[id] || { nom: id, full: id }, sens = r.choice(J.SENS[sorte]);
+      if (n >= (appel ? 10 : 4)) break;
+      const p = appel ? 0.85 : (P.vite && P.vite[id]) || (question && P.question) || P.p;
+      if (r.random() >= (msg.lucas || appel ? p : p * 0.7)) continue;
+      const c = contacts[id] || { nom: id, full: id }, sens = appel && r.random() < 0.75 ? "une disponibilité (une date, un créneau), ou qu'il ne sait pas encore" : sorte === "council" && !question ? r.choice(["d'accord", "une remarque courte", "un emoji"]) : r.choice(J.SENS[sorte]);
       const due = J.pasLaNuit(t0 + J.mEntre(r, P.d[0], P.d[1]), r);
       J.fileAjouter(E, { id: "gr|" + msg.id + "|" + id, due, quoi: "groupe", texte: `Dans le groupe « ${g.nom} », ${c.full || c.nom} répond au message de ${msg.lucas ? "Lucas" : msg.de} (« ${String(msg.texte || "").slice(0, 70)}${String(msg.texte || "").length > 70 ? "…" : ""} ») : ${sens}, avec sa propre voix (sa langue : ${c.lang === "en" ? "anglais" : "français"}). Si quelqu'un l'a déjà fait dans le récit, rien. Écris-le avec ecrireCarnet (msgs, conv « ${g.id} », de « ${c.nom} »).` });
       n++;
