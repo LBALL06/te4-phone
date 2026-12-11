@@ -280,6 +280,7 @@ J.brief = function (C) {
   const circuit = J.vieDuCircuit(Object.assign({}, C, { siteEnLice: site.enLice.map(x => x.nom) }));
   // 1.1 : qui parle, où, de quoi (le serveur décide ; les mots sont au narrateur) ; les sujets hors tennis
   if ((C.declas || []).length) { L.push(""); L.push("QUI PARLE (hier soir et aujourd'hui ; on l'apprend par le téléphone, la télé, un journaliste, quelqu'un ; les mots sont à toi, dans l'esprit de la personne, jamais une accusation grave ; personne ne parle d'un match qu'il n'a pas joué comme s'il y était) :"); for (const d of C.declas) L.push("- " + d.texte); }
+  if (J.texteDossiers) J.texteDossiers(L, C);
   if (J.texteSujets) L.push(...J.texteSujets(C.sujets || [], C));
   if (circuit.length) { L.push(""); L.push("LE CIRCUIT AUJOURD'HUI (on l'apprend par le téléphone ou par quelqu'un ; ça ne devient un UE que si ça touche ta compagne) :"); for (const e of circuit) L.push(`- ${e.titre}${e.note ? " (" + e.note + ")" : ""}.`); }
   const remarquables = (C.matchsRecents || []).map(m => ({ m, r: J.scoreRemarquable(m) })).filter(x => x.r).slice(0, 4);
@@ -296,6 +297,7 @@ J.brief = function (C) {
   const tel = (C.actuDuJour || []).slice(0, 6);
   if (tel.length) { L.push(""); L.push("DANS LE TÉLÉPHONE AUJOURD'HUI (ce que tu peux lire, à son heure) :"); for (const a of tel) L.push(`- ${a.quand.slice(11)} ${a.titre}`); }
   // le compte X anonyme (14-anonymat.js) : le palier du jour, pour que le monde reste cohérent
+  if (C.technique) { L.push(""); L.push(C.technique); }
   if (C.anonymat) { L.push(""); L.push(`TON COMPTE X ANONYME : ${C.anonymat.texte} Un post ordinaire ne change rien ; un post ou une réponse qui laisse un indice : outil anonymat (noter), avec la raison.`); }
   const tf = (C.aFaireTE4 || []).filter(x => x.date <= C.date && !x.fait);
   if (tf.length) { L.push(""); L.push("À FAIRE DANS TE4 (une ligne hors-jeu pour Lucas, une seule fois) :"); for (const x of tf) L.push("- " + x.texte); }

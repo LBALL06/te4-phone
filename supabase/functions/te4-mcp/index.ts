@@ -357,6 +357,19 @@ const TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
   },
   {
+    name: "technique",
+    title: "Une technique secrète (sa maîtrise)",
+    description: "Une technique que Lucas a inventée et qu'il n'a montrée qu'à quelques personnes (le nouveau retour). « lire » : où en est chacun (un palier, ce qui se voit en match), qui le sait. « noter » : après une séance où quelqu'un la travaille, un essai, ou un match où elle s'en sert, avec la qualité (bonne, moyenne, mauvaise) : la maîtrise progresse selon sa façon d'apprendre (vite, quelques séances, ou elle galère), une journée ne fait pas tout. Le moteur des matchs en tient compte (matchCompagne). Personne d'autre ne l'apprend sans qu'on la lui montre. Jamais de chiffre ni de « jauge » dans le récit.",
+    inputSchema: { type: "object", required: ["action"], additionalProperties: false, properties: {
+      action: { type: "string", enum: ["lire", "noter"] },
+      qui: { type: "string", description: "noter : la personne (son prénom suffit)" },
+      quoi: { type: "string", enum: ["seance", "essai", "match"], description: "noter : une séance de travail, un essai rapide, ou un match où elle s'en sert" },
+      qualite: { type: "string", enum: ["bonne", "moyenne", "mauvaise"], description: "noter : comment ça s'est passé (par défaut moyenne)" },
+      note: { type: "string", description: "noter : une phrase sur ce qui s'est passé, facultatif" }
+    } },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
+  },
+  {
     name: "tableau",
     title: "Le tableau d'un tournoi",
     description: "Le tableau et les scores d'un tournoi de la partie (ATP ou WTA, de cette année ou d'une autre) : qui a battu qui, à quel tour, le score et le jour, ce qui reste à jouer, et le parcours d'une joueuse ou d'un joueur. À appeler chaque fois qu'un résultat d'un autre jour compte dans le récit (un récapitulatif, une question de journaliste, un fil X) : un score ne se devine jamais.",
@@ -801,18 +814,22 @@ J.reglesParDefaut = r => !r || (r.jeux === 6 && r.tieBreak === "tous" && r.jeuxD
 J.match = function (date, ville, tour, A, pa, ma, B, pb, mb, ab = null, stb = false, regles = null) {
   const k = J.cle(date, ville, tour);
   if (B < A) return J.match(date, ville, tour, B, pb, mb, A, pa, ma, ab, stb, regles);
-  const somme = m => Object.values(m || {}).reduce((x, y) => x + y, 0);
+  // (une clé qui commence par « _ » n'est pas un modificateur de niveau : _retour, la technique secrète du retour, 28-technique.js)
+  const somme = m => Object.entries(m || {}).filter(([k]) => k[0] !== "_").reduce((x, [, y]) => x + y, 0);
+  const ra = (ma && ma._retour) || 0, rb = (mb && mb._retour) || 0;
   const ea = J.niveau(pa) + Math.max(-60, Math.min(60, somme(ma))), eb = J.niveau(pb) + Math.max(-60, Math.min(60, somme(mb)));
-  const ref = J.sha256(`${k}|${A}|${B}|${ea.toFixed(1)}|${eb.toFixed(1)}|${ab === null ? "None" : ab}|${stb ? "True" : "False"}`).slice(0, 4).toUpperCase();
-  const p = 1 / (1 + Math.pow(10, (eb - ea) / 400)), r = J.rnd(`TE4-SIM-V3|${k}|${A}|${B}`);
+  const ref = J.sha256(`${k}|${A}|${B}|${ea.toFixed(1)}|${eb.toFixed(1)}|${ab === null ? "None" : ab}|${stb ? "True" : "False"}${ra || rb ? `|R${ra}|${rb}` : ""}`).slice(0, 4).toUpperCase();
+  const p = 1 / (1 + Math.pow(10, (eb - ea) / 400)), r = J.rnd(`TE4-SIM-V3|${k}|${A}|${B}`), res0 = {};
   const z = Math.log(p / (1 - p)) * 1.181 + r.gauss(0, 1);
-  const [ha, hb] = J.tenues(J.pyRound(Math.min(.995, Math.max(.005, 1 / (1 + Math.exp(-z)))), 3));
+  let [ha, hb] = J.tenues(J.pyRound(Math.min(.995, Math.max(.005, 1 / (1 + Math.exp(-z)))), 3));
+  // le retour secret : le service adverse tient moins souvent (sans changer le tirage : même suite de hasard)
+  if (ra || rb) { ha = J.holdMoins(ha, rb); hb = J.holdMoins(hb, ra); res0.retour = { [A]: ra, [B]: rb }; }
   const sets = []; let srv = 0, wa = 0, wb = 0;
   const sr = r.choice([0, 1, 1, 2]), gr = r.randrange(1, 10);
   const tb = Math.min(.9, Math.max(.1, .5 + .9 * (ha - hb)));
   // deroule : pour chaque set, les jeux dans l'ordre, [qui sert, qui gagne] (le récit s'appuie dessus ; ça ne change rien au tirage)
   const deroule = [];
-  const res = { A, B, ref, p, ea, eb, sets, abandon: null, stb: false, deroule, tenues: [ha, hb] };
+  const res = Object.assign({ A, B, ref, p, ea, eb, sets, abandon: null, stb: false, deroule, tenues: [ha, hb] }, res0);
   const fin = `  [P(${A}) = ${(p * 100).toFixed(0)}% · réf ${ref}]`;
   const sc = (w, x) => sets.map(([a, b, t]) => (w === A ? `${a}-${b}` : `${b}-${a}`) + (t !== null ? `(${t})` : "")).concat(x ? [x] : []).join(", ");
   const finir = (w, l, texte) => Object.assign(res, { vainqueur: w, perdant: l, score: texte, texte: `${w} bat ${l} ${texte}` });
@@ -1151,6 +1168,7 @@ J.brief = function (C) {
   const circuit = J.vieDuCircuit(Object.assign({}, C, { siteEnLice: site.enLice.map(x => x.nom) }));
   // 1.1 : qui parle, où, de quoi (le serveur décide ; les mots sont au narrateur) ; les sujets hors tennis
   if ((C.declas || []).length) { L.push(""); L.push("QUI PARLE (hier soir et aujourd'hui ; on l'apprend par le téléphone, la télé, un journaliste, quelqu'un ; les mots sont à toi, dans l'esprit de la personne, jamais une accusation grave ; personne ne parle d'un match qu'il n'a pas joué comme s'il y était) :"); for (const d of C.declas) L.push("- " + d.texte); }
+  if (J.texteDossiers) J.texteDossiers(L, C);
   if (J.texteSujets) L.push(...J.texteSujets(C.sujets || [], C));
   if (circuit.length) { L.push(""); L.push("LE CIRCUIT AUJOURD'HUI (on l'apprend par le téléphone ou par quelqu'un ; ça ne devient un UE que si ça touche ta compagne) :"); for (const e of circuit) L.push(`- ${e.titre}${e.note ? " (" + e.note + ")" : ""}.`); }
   const remarquables = (C.matchsRecents || []).map(m => ({ m, r: J.scoreRemarquable(m) })).filter(x => x.r).slice(0, 4);
@@ -1167,6 +1185,7 @@ J.brief = function (C) {
   const tel = (C.actuDuJour || []).slice(0, 6);
   if (tel.length) { L.push(""); L.push("DANS LE TÉLÉPHONE AUJOURD'HUI (ce que tu peux lire, à son heure) :"); for (const a of tel) L.push(`- ${a.quand.slice(11)} ${a.titre}`); }
   // le compte X anonyme (14-anonymat.js) : le palier du jour, pour que le monde reste cohérent
+  if (C.technique) { L.push(""); L.push(C.technique); }
   if (C.anonymat) { L.push(""); L.push(`TON COMPTE X ANONYME : ${C.anonymat.texte} Un post ordinaire ne change rien ; un post ou une réponse qui laisse un indice : outil anonymat (noter), avec la raison.`); }
   const tf = (C.aFaireTE4 || []).filter(x => x.date <= C.date && !x.fait);
   if (tf.length) { L.push(""); L.push("À FAIRE DANS TE4 (une ligne hors-jeu pour Lucas, une seule fois) :"); for (const x of tf) L.push("- " + x.texte); }
@@ -1436,6 +1455,7 @@ J.modificateurs = function (nom, ctx) {
   // (avec le niveau caché du serveur, le potentiel et le déclin y sont déjà : pas de bonus en plus)
   if (!ctx.niveaux && j.age && j.age >= 30) m.declin = J.declin(nom, j.age);
   if (!ctx.niveaux && j.age && j.age <= 23 && j.rangPot) m.potentiel = J.potentiel(nom, j.rangPot, j.points || ["rang", j.rang || 150]);
+  if (ctx.retours && ctx.retours[nom]) m._retour = ctx.retours[nom];   // la technique secrète du retour (28-technique.js)
   return m;
 };
 J.simulerJour = function (tab, prog, date, ville, ctx) {
@@ -1733,6 +1753,10 @@ J.nouvelleJournee = async function (code, args, rpc) {
     sante, aFaireTE4: par("a-faire-te4").map(f => f.data), programmeTexte, odjAujourdhuiTexte, odjDemainTexte, joueurIci, wtaSecours, nouvellesTop75, retraitesWTA, nouvellesTop200, nouveauxTop75ATP,
     anonymat: ANO, persoDe: J.persosParCle ? J.persosParCle(X.persos, true) : (() => null), relations: REL ? REL.R : null, relNouveaux: REL ? REL.nouveaux : [], relNotes: REL ? REL.notesLues : []
   };
+  // 1.1 : un dossier public qui bouge (29-dossiers.js)
+  try { C.dossiers = par("dossier"); C.dossierDuJour = J.dossiersDuJour ? J.dossiersDuJour({ date, dossiers: C.dossiers, journees }) : []; } catch (e) { C.dossierDuJour = []; }
+  // 1.1 : la technique secrète (28-technique.js) : une ligne le jour d'un match de la compagne ou le lendemain d'une séance notée
+  try { const P0 = noms.partenaire; C.technique = J.techBrief ? J.techBrief(une("technique"), date, noms, odjAujourdhui.some(o => ((o.data || {}).matchs || []).some(m => m.a === P0 || m.b === P0))) : null; } catch (e) { C.technique = null; }
   // 1.1 : qui parle (les déclas) et les sujets de conversation hors tennis (26-declas.js, 27-sujets.js)
   try { C.declas = J.declasDuJour ? J.declasDuJour(Object.assign({}, C, { persos: X.persos || [], matchsHier: X.matchsHier || [], journees, odjDuJour: odjAujourdhui.map(f => f.data) })) : []; } catch (e) { C.declas = []; }
   try {
@@ -1740,7 +1764,7 @@ J.nouvelleJournee = async function (code, args, rpc) {
     C.sujets = J.sujetsDuJour ? J.sujetsDuJour({ date, sujetsBanque: une("sujets"), journees, presents: [String(noms.joueur || "").split(" ")[0]].concat(ent, args.avec_compagne ? [noms.partenaireCourt || noms.partenaire || ""] : []).filter(Boolean) }) : [];
   } catch (e) { C.sujets = []; }
   const b = J.brief(C);
-  b.journee.declas = C.declas || []; b.journee.sujets = (C.sujets || []).map(s => s.id);
+  b.journee.declas = C.declas || []; b.journee.sujets = (C.sujets || []).map(s => s.id); b.journee.dossiers = (C.dossierDuJour || []).map(d => ({ f: d.f, e: d.e }));
   // les tensions et les amitiés de la vie du circuit entrent dans les liens « entre eux » (13-relations.js)
   if (REL && J.lienEntreEux) {
     const liens = b.journee.circuit.filter(e => e.lien);
@@ -1978,7 +2002,8 @@ J.ctxWTA = function (S, c, tab, J0) {
   const surface = /gazon/i.test((c.details || {}).surface || "") ? "gazon" : /terre/i.test((c.details || {}).surface || "") ? "terre" : "dur";
   // niveaux : la force des joueuses vient de leur niveau caché (11-vivier.js), qui contient déjà le potentiel des jeunes et le déclin
   return { joueuses: J0.joueuses, surfaces: C.une("wta-surfaces") || {}, surface, partenaire: C.noms.partenaire, niveaux: !!S.V,
-    pays: /Paris|Lyon|Metz|Strasbourg|Rouen/i.test(J.villeTournoi(c)) ? "France" : null, regles: C.reglages.regles || null };
+    pays: /Paris|Lyon|Metz|Strasbourg|Rouen/i.test(J.villeTournoi(c)) ? "France" : null, regles: C.reglages.regles || null,
+    retours: J.retoursDe ? J.retoursDe(C.une("technique")) : {} };
 };
 J.progWTA = (c, tab) => tab && tab.finales ? { SF: [J.addDays(tab.au, -1)], F: [tab.au] } : J.programmeDe(Object.assign({ id: c.id, taille: tab.entrants || tab.taille }, c), "WTA");
 // les Finales : les 8 premières de la Race, deux poules de 4 (1, 4, 5, 8 / 2, 3, 6, 7), trois matchs chacune, puis demies et finale
@@ -4522,7 +4547,7 @@ J.mCreateurs = function (ctx, E, N, maint) {
   const r = J.rnd(cle), gros = (E.matiere || []).some(x => x.tier === "L" && x.quand > maint - 2880 && (x.taille === "énorme"));
   if (r.random() >= (gros ? 0.2 : 0.04)) return;
   const recents = new Set(Object.values(E.cr).filter(v => typeof v === "object").map(v => v.nom));
-  const pool = L.filter(c => !recents.has(c.nom)), poids = pool.map(c => (c.suivi ? 3 : 1) * (c.grand && !gros ? 0.5 : 1));
+  const pool = L.filter(c => !recents.has(c.nom) && !c.deja), poids = pool.map(c => (c.suivi ? 3 : 1) * (c.grand && !gros ? 0.5 : 1));
   if (!pool.length) return;
   let u = r.random() * poids.reduce((a, b) => a + b, 0), c = pool[0];
   for (let i = 0; i < pool.length; i++) if ((u -= poids[i]) < 0) { c = pool[i]; break; }
@@ -4586,15 +4611,18 @@ J.declasDuJour = function (C) {
   const ton = n => { const p = persos(n); return p ? " (son ton : sa fiche de personnalité)" : " (pas de fiche : son image publique seulement)"; };
   const court = n => String(n).split(" ").slice(-1)[0];
   // 1. après les matchs d'hier qui comptent : le perdant et le gagnant en conférence de presse, au tournoi, le soir du match
-  const notables = (C.matchsHier || []).filter(m => {
-    const gros = J.estGrosTournoi(m.categorie), gc = /grand chelem/i.test(String(m.categorie || ""));
-    return (gc && ["QF", "SF", "F", "8e", "R4"].includes(m.tour)) || (gros && ["SF", "F"].includes(m.tour)) || m.tour === "F"
-      || [m.a, m.b].some(n => n === N.joueur || n === N.partenaire) || [m.a, m.b].some(n => (rang[n] || 999) <= 5);
-  }).slice(0, 6);
+  // (un match qui ne compte que parce qu'une top 5 y joue, tôt dans un petit tournoi : seule elle parle, sauf si elle a perdu)
+  const grand = m => { const gros = J.estGrosTournoi(m.categorie), gc = /grand chelem/i.test(String(m.categorie || ""));
+    return (gc && ["QF", "SF", "F", "8e", "R4"].includes(m.tour)) || (gros && ["SF", "F"].includes(m.tour)) || m.tour === "F" || [m.a, m.b].some(n => n === N.joueur || n === N.partenaire); };
+  const notables = (C.matchsHier || []).filter(m => grand(m) || [m.a, m.b].some(n => (rang[n] || 999) <= 5))
+    .sort((x, y) => (grand(y) ? 1 : 0) - (grand(x) ? 1 : 0)).slice(0, 4);
+  let n1 = 0;
   for (const m of notables) {
-    const P = m.vainqueur === m.a ? m.b : m.a, V = m.vainqueur;
+    const P = m.vainqueur === m.a ? m.b : m.a, V = m.vainqueur, seuleTop = !grand(m) && (rang[V] || 999) <= 5;
     for (const [qui, contre, gagne] of [[P, V, false], [V, P, true]]) {
-      if (!qui || qui === N.joueur || parle.has(qui)) continue;   // le joueur, lui, parle dans le chat
+      if (!qui || qui === N.joueur || parle.has(qui) || n1 >= 4) continue;   // le joueur, lui, parle dans le chat
+      if (seuleTop && !gagne) continue;
+      n1++;
       parle.add(qui);
       const contreLui = contre === N.joueur;
       const lieu = contreLui ? "sa conférence de presse d'après-match (des extraits qui tournent ; ce que le chat a déjà montré ne change pas)"
@@ -4669,6 +4697,124 @@ J.texteSujets = function (S, C) {
     `  Une vraie conversation hors tennis aujourd'hui, deux au plus, jamais trois : jouée, pas résumée (des répliques, des avis qui s'opposent, des blagues, ça part ailleurs), n'importe où (repas, voiture, salle de soins, chambre). Lucas y participe : quand on lui demande son avis, arrête-toi pour qu'il réponde ; le small talk évident, écris-le comme il parle. ${(C && C.noms && C.noms.partenaireCourt) || "Sa compagne"}, en anglais ; les autres, chacun avec sa voix. Elle peut naître d'un de ces sujets ou d'autre chose.`];
 };
 }
+// --- 28-technique.js ---
+{
+// TE4 1.1 (11 déc. 2026) — une technique secrète (fiche technique-<id>) : une jauge de maîtrise (0 à 100) par personne qui la connaît.
+// L'effet dépend de la base de la personne dans ce domaine, « comme des coefficients » : 100 de maîtrise sur une base faible
+// ne fait pas une championne ; sur une base solide, ça peut faire l'une des meilleures de l'histoire. La vitesse d'apprentissage
+// dépend de chacun (une aptitude tirée une fois pour toutes, découverte au fil des séances). Le joueur, lui, est dans le récit :
+// ses matchs se jouent dans le jeu, pas dans le moteur.
+// Pour le retour : la maîtrise fait gagner des points en retour ; dans le moteur, le service adverse tient moins souvent.
+const J = globalThis.__TE4J;
+
+J.TECH_PALIERS = [[0, "elle ne l'a pas encore essayée"], [1, "elle découvre : le timing n'y est pas, ça marche par éclairs"], [20, "elle a compris le principe : ça marche à l'entraînement, pas encore sous pression"],
+  [40, "ça tient en match sur les deuxièmes balles, pas encore sur les grosses premières"], [60, "solide : un vrai plus en match, sur la plupart des services"],
+  [80, "très avancée : son retour change de dimension"], [95, "complète : naturelle, sans y penser"]];
+J.techPalier = m => { let t = J.TECH_PALIERS[0][1]; for (const [s, x] of J.TECH_PALIERS) if (m >= s) t = x; return t; };
+// l'aptitude (tirée une fois, d'après le nom) : vite comme lui, une ou deux séances, ou elle galère
+J.TECH_APT = { rapide: { seance: 7, match: 2.5, compris: 1 }, normale: { seance: 4.5, match: 1.8, compris: 2 }, lente: { seance: 2, match: 1, compris: 5 } };
+J.techAptitude = (id, nom) => { const x = J.rnd(`TE4-TECH|${id}|${nom}`).random(); return x < 0.35 ? "rapide" : x < 0.8 ? "normale" : "lente"; };
+// ce que la maîtrise donne, en points de retour gagnés en plus (0,423 de base → +9 points à 100)
+J.techDelta = (m, base) => Math.max(0, Math.min(100, m || 0)) / 100 * 0.75 * Math.max(0, (base || 0.4) - 0.30);
+// le jeu de service : la probabilité de tenir son jeu à partir de celle de gagner un point, et l'inverse
+J.holdDePoint = p => { const q = 1 - p; return Math.pow(p, 4) * (1 + 4 * q + 10 * q * q) + 20 * Math.pow(p * q, 3) * (p * p / (1 - 2 * p * q)); };
+J.pointDeHold = h => { let lo = 0.2, hi = 0.95; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (J.holdDePoint(m) < h) lo = m; else hi = m; } return (lo + hi) / 2; };
+J.holdMoins = (h, d) => d > 0 ? Math.max(0.05, J.holdDePoint(Math.max(0.2, J.pointDeHold(h) - d))) : h;
+// pour le moteur : { nom : points de retour en plus } (jamais le joueur, qui joue ses matchs dans le jeu)
+J.retoursDe = function (data) {
+  const out = {};
+  if (!data || data.domaine !== "retour") return out;
+  for (const [nom, p] of Object.entries(data.personnes || {})) if (!p.recit && p.maitrise > 0) { const d = J.techDelta(p.maitrise, p.base) * (p.compris ? 1 : 0.5); if (d > 0) out[nom] = Math.round(d * 1000) / 1000; }
+  return out;
+};
+
+// l'outil technique : lire (où en est chacun, ce qui se voit) ; noter (une séance, un essai, un match où elle s'en sert)
+J.outilTechnique = async function (code, args, rpc) {
+  const X = await rpc("gpt_technique_lire", { code });
+  const fs = (X && X.fiches) || [];
+  const f = fs.find(x => x.type === "technique" && (!args.id || x.id === args.id || x.id === "technique-" + args.id)) || fs.find(x => x.type === "technique");
+  if (!f) return { texte: "Aucune technique secrète dans la base (la fiche n'est pas importée)." };
+  const T = f.data || {}, P = T.personnes || (T.personnes = {}), jour = (X && X.jour) || null;
+  for (const [nom, p] of Object.entries(P)) if (!p.recit && !p.aptitude) p.aptitude = J.techAptitude(f.id, nom);   // tirée une fois (même résultat à chaque fois)
+  const trouve = n => { const k = J.norm(n || ""); return Object.keys(P).find(x => J.norm(x) === k || J.norm(x).includes(k) || k.includes(J.norm(x).split(" ").slice(-1)[0])); };
+  const ligne = (nom, p) => p.recit ? `- ${nom} : ${J.techPalier(p.maitrise)} (son jeu à lui : dans le récit ; ses matchs se jouent dans le jeu).`
+    : `- ${nom} : ${J.techPalier(p.maitrise)}${p.compris ? "" : " ; elle n'a pas encore « compris » le geste"}${p.aptitudeVue ? ` ; elle apprend ${({ rapide: "vite, comme lui", normale: "normalement : il lui faut quelques séances", lente: "lentement : elle galère, ça viendra" })[p.aptitude]}` : ""}.`;
+  if (args.action === "noter") {
+    const nom = trouve(args.qui);
+    if (!nom) return { texte: `${args.qui || "Cette personne"} ne connaît pas la technique. Personne ne l'apprend sans qu'on la lui montre (et le joueur décide à qui).` };
+    const p = P[nom];
+    if (p.recit) { p.journal = (p.journal || []).concat([{ d: jour, quoi: args.quoi, note: String(args.note || "").slice(0, 200) }]).slice(-20); }
+    else {
+      const A = J.TECH_APT[p.aptitude] || J.TECH_APT.normale, q = { bonne: 1.3, moyenne: 1, mauvaise: 0.5 }[args.qualite || "moyenne"] || 1;
+      const brut = args.quoi === "match" ? A.match : args.quoi === "essai" ? A.seance * 0.5 : A.seance;
+      const duJour = (p.journal || []).filter(e => e.d === jour).reduce((s, e) => s + (e.gain || 0), 0);
+      let gain = brut * q * (1 - (p.maitrise || 0) / 110);
+      gain = Math.max(0, Math.min(gain, 12 - duJour));          // une journée ne fait pas tout
+      p.seances = (p.seances || 0) + (args.quoi === "match" ? 0 : 1);
+      if (!p.compris && (p.seances >= A.compris || (args.quoi === "match" && p.aptitude === "rapide"))) { p.compris = jour; gain += 3; }
+      p.maitrise = Math.round(Math.min(100, (p.maitrise || 0) + gain) * 10) / 10;
+      if ((p.seances || 0) >= 2) p.aptitudeVue = true;
+      p.journal = (p.journal || []).concat([{ d: jour, quoi: args.quoi, qualite: args.qualite || "moyenne", gain: Math.round(gain * 10) / 10, note: String(args.note || "").slice(0, 200) }]).slice(-30);
+    }
+    await rpc("gpt_technique_ecrire", { code, fiche: { id: f.id, type: "technique", titre: f.titre || "Une technique secrète", data: T } });
+    return { texte: [`Noté. ${ligne(nom, p).slice(2)}`, p.recit ? "" : "Ce qui se voit : " + J.techCeQuiSeVoit(p), "Jamais de chiffre ni de « jauge » dans le récit."].filter(Boolean).join("\n") };
+  }
+  const L = [`${T.nom || "La technique"} — ce que chacun en est (pour toi ; jamais de chiffre dans le récit) :`];
+  for (const [nom, p] of Object.entries(P)) L.push(ligne(nom, p));
+  for (const [nom, p] of Object.entries(P)) if (!p.recit) L.push(`  Ce qui se voit chez ${nom.split(" ")[0]} : ${J.techCeQuiSeVoit(p)}`);
+  if (T.qui_sait) L.push(`Qui le sait : ${T.qui_sait}.`);
+  L.push("Le moteur des matchs en tient compte (son retour gagne des points ; le service adverse tient moins souvent). Après une séance, un essai ou un match où elle s'en sert : technique, noter.");
+  return { texte: L.join("\n") };
+};
+J.techCeQuiSeVoit = p => (p.maitrise || 0) < 20 ? "des retours mal synchronisés, quelques-uns parfaits ; elle doute, elle recommence, elle demande."
+  : p.maitrise < 40 ? "à l'entraînement, des retours plus tôt et plus lourds ; en match, elle l'oublie quand ça serre."
+  : p.maitrise < 60 ? "en match, plus de retours dans les pieds sur les deuxièmes balles ; les serveuses jouent plus près des lignes."
+  : p.maitrise < 80 ? "des breaks qu'elle ne faisait pas ; les adversaires sentent la pression dès le retour, les commentateurs parlent de son retour."
+  : "son retour devient une arme majeure : les statisticiens le remarquent, personne ne sait pourquoi.";
+// une ligne pour le brief, le jour d'un match de la compagne ou le lendemain d'une note
+J.techBrief = function (data, date, noms, joueAujourdhui) {
+  if (!data || !data.personnes) return null;
+  const P = data.personnes, nom = noms && noms.partenaire && Object.keys(P).find(n => J.norm(n) === J.norm(noms.partenaire));
+  if (!nom) return null;
+  const p = P[nom], recent = (p.journal || []).some(e => e.d && e.d >= J.addDays(date, -1) && e.d <= date);
+  if (!joueAujourdhui && !recent) return null;
+  return `${(data.nom || "La technique").toUpperCase()} : ${noms.partenaireCourt || nom} — ${J.techPalier(p.maitrise)}.${joueAujourdhui ? " Le moteur en tient compte dans son match d'aujourd'hui." : ""} Ce qui se voit : ${J.techCeQuiSeVoit(p)} Une séance, un essai ou un match où elle s'en sert : outil technique, noter. Personne d'autre ne le sait.`;
+};
+}
+// --- 29-dossiers.js ---
+{
+// TE4 1.1 (11 déc. 2026) — un dossier public qui vit tout seul (fiche type dossier) : chaque matin, peut-être une suite.
+// Le serveur choisit quoi, dans la liste de la fiche (des réactions publiques, jamais une accusation nouvelle) ; le narrateur
+// l'écrit, l'apprend par quelqu'un, la télé, le téléphone. La pression est forte au début, puis retombe.
+// Un tournant (une démission, un vote, une sanction) ne vient jamais d'ici : s'il mûrit, le narrateur le signale en hors-jeu.
+const J = globalThis.__TE4J;
+
+J.dossiersDuJour = function (C) {
+  const out = [], date = C.date;
+  for (const f of C.dossiers || []) {
+    const D = f.data || {};
+    if (!D.depuis || date <= D.depuis || (D.jusqua && date > D.jusqua) || !Array.isArray(D.etapes)) continue;
+    const age = J.joursEntre(D.depuis, date), r = J.rnd(`dossier|${f.id}|${date}`);
+    const p = age <= 3 ? 0.85 : age <= 10 ? 0.55 : age <= 25 ? 0.3 : 0.15;
+    if (r.random() >= p) continue;
+    const faits = new Set((C.journees || []).flatMap(j => (j.dossiers || []).filter(x => x.f === f.id).map(x => x.e)));
+    const libres = D.etapes.filter(e => !faits.has(e.id) && age >= (e.apres || 0) && (!e.avant || age <= e.avant) && (!e.si || faits.has(e.si)));
+    if (!libres.length) continue;
+    const poids = libres.map(e => e.poids || 1), tot = poids.reduce((a, b) => a + b, 0);
+    let u = r.random() * tot, e = libres[0];
+    for (let i = 0; i < libres.length; i++) if ((u -= poids[i]) < 0) { e = libres[i]; break; }
+    out.push({ f: f.id, e: e.id, texte: `${D.nom || f.titre} — ${e.texte}` });
+  }
+  return out;
+};
+J.texteDossiers = function (L, C) {
+  if (!(C.dossierDuJour || []).length) return;
+  L.push("", "UN DOSSIER QUI BOUGE (public ; on l'apprend par la presse, la télé, le téléphone, quelqu'un ; les mots sont à toi ; rien de nouveau n'est reproché à personne) :");
+  for (const d of C.dossierDuJour) L.push("- " + d.texte);
+  const regle = (C.dossiers || []).map(f => (f.data || {}).regle).filter(Boolean)[0];
+  if (regle) L.push("  " + regle);
+};
+}
 // ==== FIN DU BRIEF ====
 
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "POST, GET, OPTIONS, DELETE", "Access-Control-Allow-Headers": "*", "Access-Control-Expose-Headers": "Mcp-Session-Id" };
@@ -4725,6 +4871,7 @@ async function callTool(code, name, args) {
   if (name === "classement") return await globalThis.__TE4J.outilClassement(code, args, rpc);
   if (name === "tableau") return await globalThis.__TE4J.outilTableau(code, args, rpc);
   if (name === "reseaux") return await globalThis.__TE4J.outilReseaux(code, args, rpc);
+  if (name === "technique") return await globalThis.__TE4J.outilTechnique(code, args, rpc);
   throw new Error("outil inconnu : " + name);
 }
 

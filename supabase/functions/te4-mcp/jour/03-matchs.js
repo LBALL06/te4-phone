@@ -76,18 +76,22 @@ J.reglesParDefaut = r => !r || (r.jeux === 6 && r.tieBreak === "tous" && r.jeuxD
 J.match = function (date, ville, tour, A, pa, ma, B, pb, mb, ab = null, stb = false, regles = null) {
   const k = J.cle(date, ville, tour);
   if (B < A) return J.match(date, ville, tour, B, pb, mb, A, pa, ma, ab, stb, regles);
-  const somme = m => Object.values(m || {}).reduce((x, y) => x + y, 0);
+  // (une clé qui commence par « _ » n'est pas un modificateur de niveau : _retour, la technique secrète du retour, 28-technique.js)
+  const somme = m => Object.entries(m || {}).filter(([k]) => k[0] !== "_").reduce((x, [, y]) => x + y, 0);
+  const ra = (ma && ma._retour) || 0, rb = (mb && mb._retour) || 0;
   const ea = J.niveau(pa) + Math.max(-60, Math.min(60, somme(ma))), eb = J.niveau(pb) + Math.max(-60, Math.min(60, somme(mb)));
-  const ref = J.sha256(`${k}|${A}|${B}|${ea.toFixed(1)}|${eb.toFixed(1)}|${ab === null ? "None" : ab}|${stb ? "True" : "False"}`).slice(0, 4).toUpperCase();
-  const p = 1 / (1 + Math.pow(10, (eb - ea) / 400)), r = J.rnd(`TE4-SIM-V3|${k}|${A}|${B}`);
+  const ref = J.sha256(`${k}|${A}|${B}|${ea.toFixed(1)}|${eb.toFixed(1)}|${ab === null ? "None" : ab}|${stb ? "True" : "False"}${ra || rb ? `|R${ra}|${rb}` : ""}`).slice(0, 4).toUpperCase();
+  const p = 1 / (1 + Math.pow(10, (eb - ea) / 400)), r = J.rnd(`TE4-SIM-V3|${k}|${A}|${B}`), res0 = {};
   const z = Math.log(p / (1 - p)) * 1.181 + r.gauss(0, 1);
-  const [ha, hb] = J.tenues(J.pyRound(Math.min(.995, Math.max(.005, 1 / (1 + Math.exp(-z)))), 3));
+  let [ha, hb] = J.tenues(J.pyRound(Math.min(.995, Math.max(.005, 1 / (1 + Math.exp(-z)))), 3));
+  // le retour secret : le service adverse tient moins souvent (sans changer le tirage : même suite de hasard)
+  if (ra || rb) { ha = J.holdMoins(ha, rb); hb = J.holdMoins(hb, ra); res0.retour = { [A]: ra, [B]: rb }; }
   const sets = []; let srv = 0, wa = 0, wb = 0;
   const sr = r.choice([0, 1, 1, 2]), gr = r.randrange(1, 10);
   const tb = Math.min(.9, Math.max(.1, .5 + .9 * (ha - hb)));
   // deroule : pour chaque set, les jeux dans l'ordre, [qui sert, qui gagne] (le récit s'appuie dessus ; ça ne change rien au tirage)
   const deroule = [];
-  const res = { A, B, ref, p, ea, eb, sets, abandon: null, stb: false, deroule, tenues: [ha, hb] };
+  const res = Object.assign({ A, B, ref, p, ea, eb, sets, abandon: null, stb: false, deroule, tenues: [ha, hb] }, res0);
   const fin = `  [P(${A}) = ${(p * 100).toFixed(0)}% · réf ${ref}]`;
   const sc = (w, x) => sets.map(([a, b, t]) => (w === A ? `${a}-${b}` : `${b}-${a}`) + (t !== null ? `(${t})` : "")).concat(x ? [x] : []).join(", ");
   const finir = (w, l, texte) => Object.assign(res, { vainqueur: w, perdant: l, score: texte, texte: `${w} bat ${l} ${texte}` });

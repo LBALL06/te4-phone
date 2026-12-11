@@ -133,7 +133,8 @@ J.ctxWTA = function (S, c, tab, J0) {
   const surface = /gazon/i.test((c.details || {}).surface || "") ? "gazon" : /terre/i.test((c.details || {}).surface || "") ? "terre" : "dur";
   // niveaux : la force des joueuses vient de leur niveau caché (11-vivier.js), qui contient déjà le potentiel des jeunes et le déclin
   return { joueuses: J0.joueuses, surfaces: C.une("wta-surfaces") || {}, surface, partenaire: C.noms.partenaire, niveaux: !!S.V,
-    pays: /Paris|Lyon|Metz|Strasbourg|Rouen/i.test(J.villeTournoi(c)) ? "France" : null, regles: C.reglages.regles || null };
+    pays: /Paris|Lyon|Metz|Strasbourg|Rouen/i.test(J.villeTournoi(c)) ? "France" : null, regles: C.reglages.regles || null,
+    retours: J.retoursDe ? J.retoursDe(C.une("technique")) : {} };
 };
 J.progWTA = (c, tab) => tab && tab.finales ? { SF: [J.addDays(tab.au, -1)], F: [tab.au] } : J.programmeDe(Object.assign({ id: c.id, taille: tab.entrants || tab.taille }, c), "WTA");
 // les Finales : les 8 premières de la Race, deux poules de 4 (1, 4, 5, 8 / 2, 3, 6, 7), trois matchs chacune, puis demies et finale

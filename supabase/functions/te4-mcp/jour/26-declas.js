@@ -22,15 +22,18 @@ J.declasDuJour = function (C) {
   const ton = n => { const p = persos(n); return p ? " (son ton : sa fiche de personnalité)" : " (pas de fiche : son image publique seulement)"; };
   const court = n => String(n).split(" ").slice(-1)[0];
   // 1. après les matchs d'hier qui comptent : le perdant et le gagnant en conférence de presse, au tournoi, le soir du match
-  const notables = (C.matchsHier || []).filter(m => {
-    const gros = J.estGrosTournoi(m.categorie), gc = /grand chelem/i.test(String(m.categorie || ""));
-    return (gc && ["QF", "SF", "F", "8e", "R4"].includes(m.tour)) || (gros && ["SF", "F"].includes(m.tour)) || m.tour === "F"
-      || [m.a, m.b].some(n => n === N.joueur || n === N.partenaire) || [m.a, m.b].some(n => (rang[n] || 999) <= 5);
-  }).slice(0, 6);
+  // (un match qui ne compte que parce qu'une top 5 y joue, tôt dans un petit tournoi : seule elle parle, sauf si elle a perdu)
+  const grand = m => { const gros = J.estGrosTournoi(m.categorie), gc = /grand chelem/i.test(String(m.categorie || ""));
+    return (gc && ["QF", "SF", "F", "8e", "R4"].includes(m.tour)) || (gros && ["SF", "F"].includes(m.tour)) || m.tour === "F" || [m.a, m.b].some(n => n === N.joueur || n === N.partenaire); };
+  const notables = (C.matchsHier || []).filter(m => grand(m) || [m.a, m.b].some(n => (rang[n] || 999) <= 5))
+    .sort((x, y) => (grand(y) ? 1 : 0) - (grand(x) ? 1 : 0)).slice(0, 4);
+  let n1 = 0;
   for (const m of notables) {
-    const P = m.vainqueur === m.a ? m.b : m.a, V = m.vainqueur;
+    const P = m.vainqueur === m.a ? m.b : m.a, V = m.vainqueur, seuleTop = !grand(m) && (rang[V] || 999) <= 5;
     for (const [qui, contre, gagne] of [[P, V, false], [V, P, true]]) {
-      if (!qui || qui === N.joueur || parle.has(qui)) continue;   // le joueur, lui, parle dans le chat
+      if (!qui || qui === N.joueur || parle.has(qui) || n1 >= 4) continue;   // le joueur, lui, parle dans le chat
+      if (seuleTop && !gagne) continue;
+      n1++;
       parle.add(qui);
       const contreLui = contre === N.joueur;
       const lieu = contreLui ? "sa conférence de presse d'après-match (des extraits qui tournent ; ce que le chat a déjà montré ne change pas)"

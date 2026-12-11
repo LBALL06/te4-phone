@@ -249,6 +249,7 @@ J.modificateurs = function (nom, ctx) {
   // (avec le niveau caché du serveur, le potentiel et le déclin y sont déjà : pas de bonus en plus)
   if (!ctx.niveaux && j.age && j.age >= 30) m.declin = J.declin(nom, j.age);
   if (!ctx.niveaux && j.age && j.age <= 23 && j.rangPot) m.potentiel = J.potentiel(nom, j.rangPot, j.points || ["rang", j.rang || 150]);
+  if (ctx.retours && ctx.retours[nom]) m._retour = ctx.retours[nom];   // la technique secrète du retour (28-technique.js)
   return m;
 };
 J.simulerJour = function (tab, prog, date, ville, ctx) {

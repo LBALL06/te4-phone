@@ -84,3 +84,48 @@ end;
 $$;
 revoke all on function public.gpt_reactions(text) from public;
 grant execute on function public.gpt_reactions(text) to anon, authenticated;
+
+-- ---------------------------------------------------------------------------------------------------------------
+-- La technique secrète (1.1, 11 déc. 2026) : lire et écrire sa fiche (type technique ; le téléphone ne l'écrase jamais à l'import)
+create or replace function public.gpt_technique_lire(code text)
+returns jsonb
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  jour date;
+begin
+  if not exists (select 1 from prive.cle k where k.valeur = code) then
+    raise exception 'code faux' using errcode = '28000';
+  end if;
+  select (s.data->>'date')::date into jour from public.carnet s where s.collection = 'save' and s.id = 'state';
+  return jsonb_build_object(
+    'jour', coalesce(jour, current_date),
+    'fiches', coalesce((select jsonb_agg(jsonb_build_object('id', f.id, 'type', f.type, 'titre', f.titre, 'data', f.data))
+        from public.base_fiches f where f.type in ('technique', 'noms')), '[]'::jsonb));
+end;
+$$;
+
+create or replace function public.gpt_technique_ecrire(code text, fiche jsonb)
+returns jsonb
+language plpgsql security definer
+set search_path = ''
+as $$
+begin
+  if not exists (select 1 from prive.cle k where k.valeur = code) then
+    raise exception 'code faux' using errcode = '28000';
+  end if;
+  if fiche is null or fiche->>'type' <> 'technique' or coalesce(fiche->>'id', '') !~ '^technique-' then
+    raise exception 'fiche refusée' using errcode = '22023';
+  end if;
+  insert into public.base_fiches (id, type, titre, texte, tags, data, source)
+  values (fiche->>'id', 'technique', coalesce(fiche->>'titre', fiche->>'id'), '', '{}', coalesce(fiche->'data', '{}'::jsonb), 'serveur')
+  on conflict (id) do update set type = excluded.type, titre = excluded.titre, data = excluded.data, source = excluded.source, maj = now();
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+revoke all on function public.gpt_technique_lire(text) from public;
+revoke all on function public.gpt_technique_ecrire(text, jsonb) from public;
+grant execute on function public.gpt_technique_lire(text) to anon, authenticated;
+grant execute on function public.gpt_technique_ecrire(text, jsonb) to anon, authenticated;

@@ -198,7 +198,7 @@ J.mCreateurs = function (ctx, E, N, maint) {
   const r = J.rnd(cle), gros = (E.matiere || []).some(x => x.tier === "L" && x.quand > maint - 2880 && (x.taille === "énorme"));
   if (r.random() >= (gros ? 0.2 : 0.04)) return;
   const recents = new Set(Object.values(E.cr).filter(v => typeof v === "object").map(v => v.nom));
-  const pool = L.filter(c => !recents.has(c.nom)), poids = pool.map(c => (c.suivi ? 3 : 1) * (c.grand && !gros ? 0.5 : 1));
+  const pool = L.filter(c => !recents.has(c.nom) && !c.deja), poids = pool.map(c => (c.suivi ? 3 : 1) * (c.grand && !gros ? 0.5 : 1));
   if (!pool.length) return;
   let u = r.random() * poids.reduce((a, b) => a + b, 0), c = pool[0];
   for (let i = 0; i < pool.length; i++) if ((u -= poids[i]) < 0) { c = pool[i]; break; }
