@@ -101,7 +101,7 @@ J.classementWTA = function (lundi, registre, infos, nomsConnus, courbe) {
 // J.preparerWTA joue les jours sautés, puis, pour aujourd'hui, le classement du lundi et les tableaux du premier jour ;
 // J.jouerWTA joue les matchs d'aujourd'hui (avec l'ordre de jeu du site où il est, pour les heures) ; J.finirWTA range tout.
 J.preparerWTA = function (C) {
-  const S = { C, out: { fiches: [], matchs: [], blessures: [], classements: [], registre: [], secours: [], regens: [], retraites: [], top200: [] }, tabs: Object.assign({}, C.tabsExistants || {}),
+  const S = { C, out: { fiches: [], matchs: [], blessures: [], classements: [], registre: [], secours: [], regens: [], retraites: [], top200: [], sante: [] }, tabs: Object.assign({}, C.tabsExistants || {}),
     registre: (C.registre || []).slice(), sesTournois: new Set(((C.programme.tournois || {}).partenaire) || []),
     classement: (C.X.classementWTA || []).map(j => ({ nom: j.nom, rang: j.rang, points: j.points, age: j.age, pays: j.pays })) };
   const etat = C.une("wta-etat") || {};
@@ -199,19 +199,32 @@ J.pointsSiFiniWTA = function (S, c, tab) {
 // au début de chaque jour : le match de la compagne resté en plan un jour d'avant (son outil n'a pas servi) est joué au jour prévu
 // et signalé dans le brief ; un tournoi qu'il terminait reçoit ses points avant le classement du lundi
 J.secoursWTA = function (S, jour) {
-  const C = S.C, J0 = J.joueusesWTA(S, jour);
+  const C = S.C, J0 = J.joueusesWTA(S, jour), P = C.noms.partenaire;
+  S.ficheSecours = S.ficheSecours || {};
   for (const c of J.actifsWTA(S, jour).concat(J.aFinirWTA(S, jour))) {
     const tab = S.tabs[c.id];
     if (!tab) continue;
     const ctx = J.ctxWTA(S, c, tab, J0);
-    const retard = J.matchsEnRetard(tab, J.progWTA(c, tab), jour, C.noms.partenaire).map(m => () => Object.assign(J.unMatchWTA(tab, m, m.jour, J.villeTournoi(c), ctx), { secours: true, jour: m.jour }));
-    if (tab.finales) for (const x of J.jouerFinales(S, c, tab, jour, ctx, true)) retard.push(() => Object.assign(x, { jour: (tab.rr.find(r => "RR-" + r.i === x.cle) || {}).jour }));
-    for (const jouer of retard) {
-      const x = jouer(), m = { jour: x.jour };
-      S.out.secours.push(Object.assign({ tournoi: c.titre, date: m.jour }, x));
-      for (const bl of (x.blesses || [])) { S.out.blessures.push(Object.assign({ date: m.jour }, bl)); if (C.absences) C.absences.push({ nom: bl.nom, du: m.jour, jours: 7 * bl.semaines }); }
-      S.out.fiches.push({ id: `resultats-${c.id}-${m.jour}-secours`, type: "resultats-jour", titre: `Résultats ${c.titre} ${m.jour} (secours)`, data: { date: m.jour, tournoi: c.id, circuit: "WTA", matchs: [x] } });
-      S.out.matchs.push(J.ligneMatch(c, x, m.jour));
+    // 1.1 : tout match d'un jour passé encore sans résultat (pas seulement celui de la compagne), tour après tour (un match rejoué
+    // donne le joueur du tour suivant) : sinon le tableau s'arrête en silence
+    for (let passe = 0; passe < 8; passe++) {
+      const retard = J.matchsEnRetard(tab, J.progWTA(c, tab), jour, P, true).map(m => () => {
+        const x = Object.assign(J.unMatchWTA(tab, m, m.jour, J.villeTournoi(c), ctx), { secours: true, jour: m.jour });
+        if (m.a !== P && m.b !== P) { x.rejoue = true; S.out.sante.push(`${c.titre}, ${J.tourReel(tab, m.tour)} : ${m.a} – ${m.b} n'avait aucun résultat (prévu le ${m.jour}) ; joué ce matin : ${x.vainqueur} ${x.score}.`); }
+        return x;
+      });
+      if (tab.finales && passe === 0) for (const x of J.jouerFinales(S, c, tab, jour, ctx, true)) retard.push(() => Object.assign(x, { jour: (tab.rr.find(r => "RR-" + r.i === x.cle) || {}).jour }));
+      if (!retard.length) break;
+      for (const jouer of retard) {
+        const x = jouer(), d = x.jour;
+        if (!x.rejoue) S.out.secours.push(Object.assign({ tournoi: c.titre, date: d }, x));
+        for (const bl of (x.blesses || [])) { S.out.blessures.push(Object.assign({ date: d }, bl)); if (C.absences) C.absences.push({ nom: bl.nom, du: d, jours: 7 * bl.semaines }); }
+        // une seule fiche par jour et par tournoi, qui garde tous les matchs joués en secours ce jour-là
+        const id = `resultats-${c.id}-${d}-secours`;
+        if (!S.ficheSecours[id]) { S.ficheSecours[id] = { id, type: "resultats-jour", titre: `Résultats ${c.titre} ${d} (secours)`, data: { date: d, tournoi: c.id, circuit: "WTA", matchs: [] } }; S.out.fiches.push(S.ficheSecours[id]); }
+        S.ficheSecours[id].data.matchs = S.ficheSecours[id].data.matchs.filter(y => y.cle !== x.cle).concat([x]);
+        S.out.matchs.push(J.ligneMatch(c, x, d));
+      }
     }
     J.pointsSiFiniWTA(S, c, tab);
   }
@@ -275,6 +288,36 @@ J.finirWTA = function (S) {
   if (J.finirVivier) J.finirVivier(S);
   S.out.fiches.push({ id: "wta-etat", type: "wta-etat", titre: "La WTA du serveur : jusqu'où les jours sont joués", data: { jusqua: S.C.date } });
   return S.out;
+};
+// 1.1 (11 déc. 2026) — le tableau se reconstruit à partir des résultats écrits à part. Un tableau est une seule fiche que plusieurs
+// outils réécrivent, et qu'un import peut remettre à un état ancien (le 7 déc., un vieux fichier a remis celui de Roland-Garros au
+// 1er juin : deux quarts de finale ont disparu). Les résultats, eux, restent dans les fiches « resultats-jour »
+// et dans les matchs de la base : à chaque lecture, ce qui y est et manque au tableau y revient (le canon du chat d'abord, puis
+// le résultat d'origine, puis un match rejoué en secours). Un résultat déjà dans le tableau ne change jamais.
+J.reconcilierTableau = function (tab, lignes) {
+  if (!tab || !tab.resultats || !Array.isArray(lignes) || !lignes.length) return [];
+  const prio = r => (r.source === "narrateur" ? 0 : r.secours ? 2 : r.source === "base" ? 3 : 1), parCle = {};
+  for (const r of lignes) { if (!r || !r.cle || !r.vainqueur) continue; if (!parCle[r.cle] || prio(r) < prio(parCle[r.cle])) parCle[r.cle] = r; }
+  const tours = tab.finales ? ["RR", "SF", "F"] : J.toursDe(tab.taille), rangT = k => tours.indexOf(k.split("-")[0]);
+  const retrouves = [];
+  for (const k of Object.keys(parCle).sort((x, y) => rangT(x) - rangT(y) || (+x.split("-")[1]) - (+y.split("-")[1]))) {
+    if (tab.resultats[k] && tab.resultats[k].vainqueur) continue;
+    const r = parCle[k], [tour, i] = k.split("-");
+    if (tour !== "RR") {
+      const m = J.joueursDuTour(tab, tour).find(x => x.i === +i);
+      if (!m || !m.a || !m.b || ![m.a, m.b].some(n => J.slug(n) === J.slug(r.vainqueur))) continue;
+    }
+    tab.resultats[k] = Object.assign({ vainqueur: r.vainqueur, score: r.score, ref: r.ref || null, date: r.date || null }, r.fin ? { fin: r.fin } : {}, { retrouve: r.source || "resultats" });
+    retrouves.push(Object.assign({ cle: k, tour }, r));
+  }
+  return retrouves;
+};
+// les résultats écrits à part, rangés par tournoi (gpt_jour_contexte : resultatsTableaux)
+J.resultatsParTournoi = X => { const m = {}; for (const r of (X && X.resultatsTableaux) || []) if (r && r.tournoi) (m[r.tournoi] = m[r.tournoi] || []).push(r); return m; };
+J.reconcilierTous = function (tabs, X) {
+  const RT = J.resultatsParTournoi(X), out = [];
+  for (const [id, tab] of Object.entries(tabs || {})) { const r = J.reconcilierTableau(tab, RT[id] || []); if (r.length) out.push({ id, titre: tab.titre || id, retrouves: r }); }
+  return out;
 };
 J.ligneMatch = (c, x, jour) => ({ id: `${c.id}-${x.cle}`, tournoi_id: c.id, circuit: "WTA", tour: x.tour, ordre: null, date: jour, joueur_a: x.a, joueur_b: x.b,
   vainqueur: x.vainqueur, score: x.score, ref: x.ref || null, stats: { duree: x.duree || null, simulation: true } });

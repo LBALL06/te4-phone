@@ -343,6 +343,19 @@ const TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
   },
   {
+    name: "tableau",
+    title: "Le tableau d'un tournoi",
+    description: "Le tableau et les scores d'un tournoi de la partie (ATP ou WTA, de cette année ou d'une autre) : qui a battu qui, à quel tour, le score et le jour, ce qui reste à jouer, et le parcours d'une joueuse ou d'un joueur. À appeler chaque fois qu'un résultat d'un autre jour compte dans le récit (un récapitulatif, une question de journaliste, un fil X) : un score ne se devine jamais.",
+    inputSchema: { type: "object", required: ["tournoi"], additionalProperties: false, properties: {
+      tournoi: { type: "string", description: "Le tournoi, comme dans le CALENDRIER (« Roland-Garros », « Berlin »)" },
+      circuit: { type: "string", enum: ["ATP", "WTA"], description: "Facultatif : un seul circuit (sinon les deux)" },
+      annee: { type: "integer", description: "Facultatif : l'année (par défaut, celle de la partie)" },
+      tour: { type: "string", description: "Facultatif : à partir de ce tour (T1, T2, T3, 8e, QF, SF, F ; par défaut les huitièmes)" },
+      joueur: { type: "string", description: "Facultatif : son parcours dans le tournoi" }
+    } },
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
+  },
+  {
     name: "classement",
     title: "Les classements ATP et WTA",
     description: "Le classement en vigueur à la date de la partie (celui du dernier lundi) : l'ATP vient du jeu, la WTA est recalculée par le serveur chaque lundi. Technique ou Race. Un top N (par défaut 20, 200 au plus), une tranche de rangs (de, a), ou des noms (le nom de famille seul suffit s'il est unique) : rang, pays, âge, points, et le mouvement depuis la semaine d'avant. À appeler chaque fois qu'un rang ou un nombre de points compte dans le récit (une conférence, un article, un tableau, une adversaire de ta compagne) : ne jamais deviner un classement.",
@@ -1030,6 +1043,8 @@ J.brief = function (C) {
   const ent = (C.entourage && C.entourage.personnes) || [];
   L.push(`BRIEF DU MATIN — ${J.dateLongue(C.date)} · ${C.ville}${ctx.segment && ctx.segment.titre ? " (" + ctx.segment.titre + ")" : ""}`);
   L.push("Pour toi seulement : rien de ce brief ne se dit tel quel dans le récit. Ce qui s'est passé dans le chat prime toujours.");
+  // 1.1 : la santé du serveur, seulement quand quelque chose bloquait, manquait ou a été réparé ce matin
+  if ((C.sante || []).length) { L.push(""); L.push("SANTÉ DU SERVEUR (pour toi ; si un résultat ci-dessous contredit ce que le chat a raconté, le chat prime : signale-le en une ligne hors-jeu) :"); for (const s of C.sante) L.push("- " + s); }
 
   // météo + UE
   const meteo = J.meteoDuJour(C.date, C.ville, { canon: C.meteoCanon || {} });
@@ -1435,14 +1450,15 @@ J.unMatchWTA = function (tab, m, date, ville, ctx) {
 };
 // le match de la compagne d'un jour passé qui n'a jamais été joué avec son outil : le serveur le joue (secours), sinon le tableau s'arrête
 // (les tours du tableau et ceux du programme s'alignent par la fin : un tableau qui commence en cours de tournoi a moins de tours)
-J.matchsEnRetard = function (tab, prog, jour, partenaire) {
-  if (!partenaire) return [];
+J.matchsEnRetard = function (tab, prog, jour, partenaire, tous) {
+  if (!partenaire && !tous) return [];
   const tt = J.toursDe(tab.taille), tp = Object.keys(prog), out = [];
   tt.forEach((tour, i) => {
     const jours = prog[tp[tp.length - tt.length + i]] || prog[tour];
     const dernier = jours && jours[jours.length - 1];
     if (!dernier || dernier >= jour) return;
-    for (const m of J.joueursDuTour(tab, tour)) if (!m.res && m.a && m.b && (m.a === partenaire || m.b === partenaire)) out.push(Object.assign({ jour: dernier }, m));
+    // tous (1.1) : n'importe quel match en retard, pas seulement celui de la compagne
+    for (const m of J.joueursDuTour(tab, tour)) if (!m.res && m.a && m.b && (tous || m.a === partenaire || m.b === partenaire)) out.push(Object.assign({ jour: dernier }, m));
   });
   return out;
 };
@@ -1527,6 +1543,8 @@ J.nouvelleJournee = async function (code, args, rpc) {
   const rangDe = {}; for (const j of (X.classementATP || []).concat(X.classementWTA || [])) rangDe[J.norm(j.nom)] = j.rang;
   const paysTournoi = /Paris|Monaco|Lyon|Metz/i.test(ville) ? "France" : null;
   const fichesOut = [], actuOut = [], matchsOut = [], programmeTexte = [], classementsOut = [], wtaSecours = [], nouvellesTop75 = [], retraitesWTA = [], nouvellesTop200 = [];
+  // 1.1 : la santé du serveur (ce qui bloquait ou manquait, et ce qui a été réparé) : une section du brief, seulement quand il y a quelque chose
+  const sante = [];
   let odjDemainTexte = "";
   const tournoisEnCours = [], blessures = [];
 
@@ -1552,6 +1570,12 @@ J.nouvelleJournee = async function (code, args, rpc) {
       const b = J.tournoiBase(c, X.tournois || []);
       const ms = b ? (await rpc("gpt_jour_matchs", { code, tournois: [b.id] })) || [] : [];
       if (ms.length) tabsExistants[c.id] = Object.assign(J.tableauDepuisBase(J.tailleWTA(c) >= 96 ? 128 : J.tailleWTA(c) > 32 ? 64 : 32, ms, (b.infos || {}).tableau || null), { cree: true, du: c.date_debut, au: c.date_fin || c.date_debut, categorie: J.categorieWTA(c), titre: c.titre, entrants: J.tailleWTA(c) });
+    }
+    // 1.1 : ce qui manque au tableau et existe dans les résultats écrits à part y revient (un import ne peut plus rien effacer)
+    for (const t of J.reconcilierTous(tabsExistants, X)) {
+      sante.push(`${t.titre} : ${t.retrouves.length} résultat${t.retrouves.length > 1 ? "s" : ""} manquai${t.retrouves.length > 1 ? "ent" : "t"} au tableau et y ${t.retrouves.length > 1 ? "sont revenus" : "est revenu"} (${t.retrouves.map(r => `${r.tour} ${r.vainqueur} ${r.score || ""}`.trim()).join(" ; ")}).`);
+      const c = (X.calendrier || []).find(x => x.id === t.id) || { id: t.id };
+      for (const r of t.retrouves) if (r.date && r.date < date) matchsOut.push(J.ligneMatch(c, r, r.date));
     }
     const registre = (await rpc("gpt_wta_points", { code, du: J.addDays(date, -400), au: date })) || [];
     S = J.preparerWTA({ date, cal: X.calendrier || [], X, par, une, reglages, noms, programme, absentes, absences, absentesLe, registre, tabsExistants });
@@ -1628,6 +1652,7 @@ J.nouvelleJournee = async function (code, args, rpc) {
     const o = J.finirWTA(S);
     fichesOut.push(...o.fiches); matchsOut.push(...o.matchs); for (const bl of o.blessures) blessures.push(bl); classementsOut.push(...o.classements);
     wtaSecours.push(...(o.secours || []));
+    sante.push(...(o.sante || []));
     retraitesWTA.push(...(o.retraites || []));
     nouvellesTop200.push(...(o.top200 || []));
     // une joueuse qui entre dans le top 75 sans fiche de personnalité : une note pour Claude (il l'écrit), et une ligne dans le brief
@@ -1678,7 +1703,7 @@ J.nouvelleJournee = async function (code, args, rpc) {
     exclusCircuit: [noms.joueur, noms.partenaire].concat((une("cercles") || { joueurs: [] }).joueurs.filter(j => j.cercle === "proche").map(j => j.nom)).filter(Boolean),
     exclusSite: [noms.joueur].filter(Boolean),
     matchsRecents: matchsPasses.filter(m => !journees.some(j => (j.remarquables || []).includes(m.id))).sort((a, b) => (b.ordre || 0) - (a.ordre || 0)).slice(0, 24),
-    aFaireTE4: par("a-faire-te4").map(f => f.data), programmeTexte, odjAujourdhuiTexte, odjDemainTexte, joueurIci, wtaSecours, nouvellesTop75, retraitesWTA, nouvellesTop200, nouveauxTop75ATP,
+    sante, aFaireTE4: par("a-faire-te4").map(f => f.data), programmeTexte, odjAujourdhuiTexte, odjDemainTexte, joueurIci, wtaSecours, nouvellesTop75, retraitesWTA, nouvellesTop200, nouveauxTop75ATP,
     anonymat: ANO, persoDe: J.persosParCle ? J.persosParCle(X.persos, true) : (() => null), relations: REL ? REL.R : null, relNouveaux: REL ? REL.nouveaux : [], relNotes: REL ? REL.notesLues : []
   };
   const b = J.brief(C);
@@ -1887,7 +1912,7 @@ J.classementWTA = function (lundi, registre, infos, nomsConnus, courbe) {
 // J.preparerWTA joue les jours sautés, puis, pour aujourd'hui, le classement du lundi et les tableaux du premier jour ;
 // J.jouerWTA joue les matchs d'aujourd'hui (avec l'ordre de jeu du site où il est, pour les heures) ; J.finirWTA range tout.
 J.preparerWTA = function (C) {
-  const S = { C, out: { fiches: [], matchs: [], blessures: [], classements: [], registre: [], secours: [], regens: [], retraites: [], top200: [] }, tabs: Object.assign({}, C.tabsExistants || {}),
+  const S = { C, out: { fiches: [], matchs: [], blessures: [], classements: [], registre: [], secours: [], regens: [], retraites: [], top200: [], sante: [] }, tabs: Object.assign({}, C.tabsExistants || {}),
     registre: (C.registre || []).slice(), sesTournois: new Set(((C.programme.tournois || {}).partenaire) || []),
     classement: (C.X.classementWTA || []).map(j => ({ nom: j.nom, rang: j.rang, points: j.points, age: j.age, pays: j.pays })) };
   const etat = C.une("wta-etat") || {};
@@ -1985,19 +2010,32 @@ J.pointsSiFiniWTA = function (S, c, tab) {
 // au début de chaque jour : le match de la compagne resté en plan un jour d'avant (son outil n'a pas servi) est joué au jour prévu
 // et signalé dans le brief ; un tournoi qu'il terminait reçoit ses points avant le classement du lundi
 J.secoursWTA = function (S, jour) {
-  const C = S.C, J0 = J.joueusesWTA(S, jour);
+  const C = S.C, J0 = J.joueusesWTA(S, jour), P = C.noms.partenaire;
+  S.ficheSecours = S.ficheSecours || {};
   for (const c of J.actifsWTA(S, jour).concat(J.aFinirWTA(S, jour))) {
     const tab = S.tabs[c.id];
     if (!tab) continue;
     const ctx = J.ctxWTA(S, c, tab, J0);
-    const retard = J.matchsEnRetard(tab, J.progWTA(c, tab), jour, C.noms.partenaire).map(m => () => Object.assign(J.unMatchWTA(tab, m, m.jour, J.villeTournoi(c), ctx), { secours: true, jour: m.jour }));
-    if (tab.finales) for (const x of J.jouerFinales(S, c, tab, jour, ctx, true)) retard.push(() => Object.assign(x, { jour: (tab.rr.find(r => "RR-" + r.i === x.cle) || {}).jour }));
-    for (const jouer of retard) {
-      const x = jouer(), m = { jour: x.jour };
-      S.out.secours.push(Object.assign({ tournoi: c.titre, date: m.jour }, x));
-      for (const bl of (x.blesses || [])) { S.out.blessures.push(Object.assign({ date: m.jour }, bl)); if (C.absences) C.absences.push({ nom: bl.nom, du: m.jour, jours: 7 * bl.semaines }); }
-      S.out.fiches.push({ id: `resultats-${c.id}-${m.jour}-secours`, type: "resultats-jour", titre: `Résultats ${c.titre} ${m.jour} (secours)`, data: { date: m.jour, tournoi: c.id, circuit: "WTA", matchs: [x] } });
-      S.out.matchs.push(J.ligneMatch(c, x, m.jour));
+    // 1.1 : tout match d'un jour passé encore sans résultat (pas seulement celui de la compagne), tour après tour (un match rejoué
+    // donne le joueur du tour suivant) : sinon le tableau s'arrête en silence
+    for (let passe = 0; passe < 8; passe++) {
+      const retard = J.matchsEnRetard(tab, J.progWTA(c, tab), jour, P, true).map(m => () => {
+        const x = Object.assign(J.unMatchWTA(tab, m, m.jour, J.villeTournoi(c), ctx), { secours: true, jour: m.jour });
+        if (m.a !== P && m.b !== P) { x.rejoue = true; S.out.sante.push(`${c.titre}, ${J.tourReel(tab, m.tour)} : ${m.a} – ${m.b} n'avait aucun résultat (prévu le ${m.jour}) ; joué ce matin : ${x.vainqueur} ${x.score}.`); }
+        return x;
+      });
+      if (tab.finales && passe === 0) for (const x of J.jouerFinales(S, c, tab, jour, ctx, true)) retard.push(() => Object.assign(x, { jour: (tab.rr.find(r => "RR-" + r.i === x.cle) || {}).jour }));
+      if (!retard.length) break;
+      for (const jouer of retard) {
+        const x = jouer(), d = x.jour;
+        if (!x.rejoue) S.out.secours.push(Object.assign({ tournoi: c.titre, date: d }, x));
+        for (const bl of (x.blesses || [])) { S.out.blessures.push(Object.assign({ date: d }, bl)); if (C.absences) C.absences.push({ nom: bl.nom, du: d, jours: 7 * bl.semaines }); }
+        // une seule fiche par jour et par tournoi, qui garde tous les matchs joués en secours ce jour-là
+        const id = `resultats-${c.id}-${d}-secours`;
+        if (!S.ficheSecours[id]) { S.ficheSecours[id] = { id, type: "resultats-jour", titre: `Résultats ${c.titre} ${d} (secours)`, data: { date: d, tournoi: c.id, circuit: "WTA", matchs: [] } }; S.out.fiches.push(S.ficheSecours[id]); }
+        S.ficheSecours[id].data.matchs = S.ficheSecours[id].data.matchs.filter(y => y.cle !== x.cle).concat([x]);
+        S.out.matchs.push(J.ligneMatch(c, x, d));
+      }
     }
     J.pointsSiFiniWTA(S, c, tab);
   }
@@ -2061,6 +2099,36 @@ J.finirWTA = function (S) {
   if (J.finirVivier) J.finirVivier(S);
   S.out.fiches.push({ id: "wta-etat", type: "wta-etat", titre: "La WTA du serveur : jusqu'où les jours sont joués", data: { jusqua: S.C.date } });
   return S.out;
+};
+// 1.1 (11 déc. 2026) — le tableau se reconstruit à partir des résultats écrits à part. Un tableau est une seule fiche que plusieurs
+// outils réécrivent, et qu'un import peut remettre à un état ancien (le 7 déc., un vieux fichier a remis celui de Roland-Garros au
+// 1er juin : deux quarts de finale ont disparu). Les résultats, eux, restent dans les fiches « resultats-jour »
+// et dans les matchs de la base : à chaque lecture, ce qui y est et manque au tableau y revient (le canon du chat d'abord, puis
+// le résultat d'origine, puis un match rejoué en secours). Un résultat déjà dans le tableau ne change jamais.
+J.reconcilierTableau = function (tab, lignes) {
+  if (!tab || !tab.resultats || !Array.isArray(lignes) || !lignes.length) return [];
+  const prio = r => (r.source === "narrateur" ? 0 : r.secours ? 2 : r.source === "base" ? 3 : 1), parCle = {};
+  for (const r of lignes) { if (!r || !r.cle || !r.vainqueur) continue; if (!parCle[r.cle] || prio(r) < prio(parCle[r.cle])) parCle[r.cle] = r; }
+  const tours = tab.finales ? ["RR", "SF", "F"] : J.toursDe(tab.taille), rangT = k => tours.indexOf(k.split("-")[0]);
+  const retrouves = [];
+  for (const k of Object.keys(parCle).sort((x, y) => rangT(x) - rangT(y) || (+x.split("-")[1]) - (+y.split("-")[1]))) {
+    if (tab.resultats[k] && tab.resultats[k].vainqueur) continue;
+    const r = parCle[k], [tour, i] = k.split("-");
+    if (tour !== "RR") {
+      const m = J.joueursDuTour(tab, tour).find(x => x.i === +i);
+      if (!m || !m.a || !m.b || ![m.a, m.b].some(n => J.slug(n) === J.slug(r.vainqueur))) continue;
+    }
+    tab.resultats[k] = Object.assign({ vainqueur: r.vainqueur, score: r.score, ref: r.ref || null, date: r.date || null }, r.fin ? { fin: r.fin } : {}, { retrouve: r.source || "resultats" });
+    retrouves.push(Object.assign({ cle: k, tour }, r));
+  }
+  return retrouves;
+};
+// les résultats écrits à part, rangés par tournoi (gpt_jour_contexte : resultatsTableaux)
+J.resultatsParTournoi = X => { const m = {}; for (const r of (X && X.resultatsTableaux) || []) if (r && r.tournoi) (m[r.tournoi] = m[r.tournoi] || []).push(r); return m; };
+J.reconcilierTous = function (tabs, X) {
+  const RT = J.resultatsParTournoi(X), out = [];
+  for (const [id, tab] of Object.entries(tabs || {})) { const r = J.reconcilierTableau(tab, RT[id] || []); if (r.length) out.push({ id, titre: tab.titre || id, retrouves: r }); }
+  return out;
 };
 J.ligneMatch = (c, x, jour) => ({ id: `${c.id}-${x.cle}`, tournoi_id: c.id, circuit: "WTA", tour: x.tour, ordre: null, date: jour, joueur_a: x.a, joueur_b: x.b,
   vainqueur: x.vainqueur, score: x.score, ref: x.ref || null, stats: { duree: x.duree || null, simulation: true } });
@@ -2227,8 +2295,11 @@ J.matchCompagne = async function (code, args, rpc) {
   }
   // son match : le premier match pas encore joué où elle est, dans les tableaux en cours
   let trouve = null;
+  const RT = J.resultatsParTournoi ? J.resultatsParTournoi(X) : {};
   for (const f of par("tableau")) {
     const tab = f.data; if (!tab || !tab.slots) continue;
+    // 1.1 : le tableau d'abord remis d'aplomb avec les résultats écrits à part (un import peut l'avoir remis à un état ancien)
+    if (J.reconcilierTableau) J.reconcilierTableau(tab, RT[f.id.replace(/^tableau-/, "")] || []);
     // les Finales : ses matchs de poule (le jour prévu ou avant)
     if (tab.finales && !trouve) { const r = (tab.rr || []).find(r => (r.a === P || r.b === P) && !tab.resultats["RR-" + r.i] && r.jour <= date); if (r) { trouve = { f, tab, tour: "RR", m: { a: r.a, b: r.b, tour: "RR", i: r.i } }; break; } }
     for (const tour of J.toursDe(tab.taille)) {
@@ -3990,6 +4061,86 @@ J.mAutres = function (ctx, B, E, N, W, maint) {
   for (const k of Object.keys(E.au)) if (E.au[k] < J.addDays(jour0, -10)) delete E.au[k];
 };
 }
+// --- 22-tableau.js ---
+{
+// TE4 1.1 (11 déc. 2026) — l'outil tableau : le tableau et les scores d'un tournoi, pour le narrateur.
+// Le 6 juin, après la finale, il n'a pas pu retrouver deux scores WTA de la semaine (aucun outil ne donnait un jour passé).
+// WTA : le tableau du serveur, remis d'aplomb avec les résultats écrits à part ; ATP : les matchs du jeu versés dans la base.
+const J = globalThis.__TE4J;
+
+J.dateCourte = d => { if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d || ""))) return ""; const x = new Date(d + "T12:00:00Z"); return `${x.getUTCDate() === 1 ? "1er" : x.getUTCDate()} ${J.MOIS[x.getUTCMonth()]}`; };
+// un tableau en texte : tour par tour, qui bat qui, le score et le jour ; ce qui reste à jouer ; le parcours d'une joueuse ou d'un joueur
+J.texteTableau = function (tab, opts) {
+  const o = opts || {}, tours = J.toursDe(tab.taille), L = [], suivi = o.joueur ? J.slug(o.joueur) : null;
+  const nomT = t => J.tourBase(tab.taille, t), depuis = o.tour ? Math.max(0, tours.findIndex(t => t === o.tour || nomT(t) === o.tour)) : Math.max(0, tours.length - 4);
+  const parcours = [];
+  tours.forEach((t, k) => {
+    const ms = J.joueursDuTour(tab, t);
+    for (const m of ms) {
+      const avec = suivi && [m.a, m.b].some(n => n && J.slug(n).includes(suivi));
+      if (!m.a && !m.b && /^à déterminer/.test(String(m.aLabel)) && /^à déterminer/.test(String(m.bLabel))) continue;
+      const ligne = m.res && m.res.vainqueur
+        ? `${m.res.vainqueur} bat ${m.res.vainqueur === m.a ? m.b : m.a} ${m.res.score || ""}${m.res.date ? " (" + J.dateCourte(m.res.date) + ")" : ""}`.replace(/\s+\(/, " (")
+        : `${m.aLabel} – ${m.bLabel} : à jouer`;
+      if (avec) parcours.push(`${nomT(t)} : ${ligne}`);
+      if (k >= depuis) (L[k] = L[k] || []).push(ligne);
+    }
+  });
+  const out = [];
+  tours.forEach((t, k) => { if (L[k] && L[k].length) out.push(`${nomT(t)} :`, ...L[k].map(x => "- " + x)); });
+  const fin = J.joueursDuTour(tab, "F")[0];
+  if (fin && fin.res && fin.res.vainqueur) out.unshift(`Vainqueur : ${fin.res.vainqueur}.`);
+  if (parcours.length) out.push("", `Le parcours de ${o.joueur} :`, ...parcours.map(x => "- " + x));
+  return out.join("\n");
+};
+// les matchs d'un tournoi de la base, tour par tour (du dernier au premier), quand on ne connaît pas leur place dans le tableau
+J.ORDRE_TOURS_BASE = ["F", "SF", "QF", "8e", "R4", "T4", "R3", "T3", "R2", "T2", "R1", "T1", "Q3", "Q2", "Q1"];
+J.texteListe = function (ms, o) {
+  const suivi = o && o.joueur ? J.slug(o.joueur) : null, par = {};
+  for (const m of ms) (par[m.tour || "?"] = par[m.tour || "?"] || []).push(m);
+  const tours = Object.keys(par).sort((x, y) => (J.ORDRE_TOURS_BASE.indexOf(x) + 99) % 99 - (J.ORDRE_TOURS_BASE.indexOf(y) + 99) % 99);
+  const lig = m => m.vainqueur ? `${m.vainqueur} bat ${m.vainqueur === m.joueur_a ? m.joueur_b : m.joueur_a} ${m.score || ""}${m.date ? " (" + J.dateCourte(m.date) + ")" : ""}`.replace(/\s+\(/, " (") : `${m.joueur_a} – ${m.joueur_b} : à jouer`;
+  const out = [], fin = (par.F || []).find(m => m.vainqueur);
+  if (fin) out.push(`Vainqueur : ${fin.vainqueur}.`);
+  for (const t of tours.slice(0, o && o.tour ? Math.max(1, tours.indexOf(o.tour) + 1) : 4)) out.push(`${t} :`, ...par[t].map(m => "- " + lig(m)));
+  if (suivi) { const p = ms.filter(m => [m.joueur_a, m.joueur_b].some(n => n && J.slug(n).includes(suivi))); if (p.length) out.push("", `Le parcours de ${o.joueur} :`, ...p.map(m => `- ${m.tour} : ${lig(m)}`)); }
+  return out.join("\n");
+};
+J.outilTableau = async function (code, args, rpc) {
+  const cherche = String(args.tournoi || "").trim();
+  if (!cherche) throw new Error("tournoi obligatoire (son nom ou sa ville, comme dans le CALENDRIER)");
+  const L0 = await rpc("gpt_tableau", { code, annee: +args.annee || null, ids: null });
+  const s = J.slug(cherche), circ = args.circuit === "ATP" || args.circuit === "WTA" ? args.circuit : null;
+  const ok = (...xs) => xs.some(x => { const y = J.slug(x || ""); return y && (y === s || y.includes(s) || s.includes(y)); });
+  const cal = (L0.calendrier || []).filter(c => (!circ || c.circuit === circ) && ok(c.titre, J.villeTournoi(c)));
+  const bases = (L0.tournois || []).filter(t => (!circ || t.circuit === circ) && ok(t.nom));
+  if (!cal.length && !bases.length) return { texte: `Aucun tournoi « ${cherche} » en ${L0.annee} (ni dans le calendrier, ni dans la base). Écris-le comme dans le CALENDRIER, ou donne l'année.` };
+  const D = await rpc("gpt_tableau", { code, annee: L0.annee, ids: cal.map(c => c.id).concat(bases.map(t => t.id)) });
+  const RT = J.resultatsParTournoi(D), blocs = [];
+  for (const circuit of ["ATP", "WTA"]) {
+    if (circ && circ !== circuit) continue;
+    const c = cal.find(x => x.circuit === circuit), f = c && (D.tableaux || []).find(x => x.id === "tableau-" + c.id);
+    let tab = null, titre = c ? c.titre : null;
+    if (f && f.data && f.data.slots) { tab = f.data; J.reconcilierTableau(tab, RT[c.id] || []); titre = tab.titre || titre; }
+    else {
+      const b = (D.tournois || []).find(t => t.circuit === circuit && (!c || J.tournoiBase(c, [t])));
+      if (b) {
+        const ms = (D.matchs || []).filter(m => m.tournoi_id === b.id), taille = b.taille || J.tailleTableau(ms.filter(m => /^(T1|R1)$/.test(m.tour)).length * 2 || 32);
+        if (ms.length) {
+          tab = J.tableauDepuisBase(taille >= 96 ? 128 : taille > 32 ? 64 : 32, ms, (b.infos || {}).tableau || null); titre = b.nom;
+          // un tournoi d'avant (le chat Stats, les captures) n'a pas toujours les places du tableau : alors la liste des matchs, tour par tour
+          const places = Object.values(tab.resultats).filter(r => r && !r.bye).length;
+          if (places < ms.filter(m => m.vainqueur).length * 0.8) { blocs.push(`${titre} ${L0.annee} — ${circuit === "WTA" ? "simple dames" : "simple messieurs"}\n${J.texteListe(ms, args)}`); continue; }
+        }
+      }
+    }
+    if (!tab) continue;
+    blocs.push(`${titre} ${L0.annee} — ${circuit === "WTA" ? "simple dames" : "simple messieurs"}\n${J.texteTableau(tab, { tour: args.tour, joueur: args.joueur })}`);
+  }
+  if (!blocs.length) return { texte: `« ${cherche} » ${L0.annee} : aucun tableau ni résultat dans la base pour l'instant.` };
+  return { texte: blocs.join("\n\n") + "\n\nCe sont les résultats officiels de la partie (base). Un score qui manque ne s'invente pas : dis-le en hors-jeu." };
+};
+}
 // ==== FIN DU BRIEF ====
 
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "POST, GET, OPTIONS, DELETE", "Access-Control-Allow-Headers": "*", "Access-Control-Expose-Headers": "Mcp-Session-Id" };
@@ -4043,6 +4194,7 @@ async function callTool(code, name, args) {
   if (name === "relation") return await globalThis.__TE4J.outilRelation(code, args, rpc);
   if (name === "anonymat") return await globalThis.__TE4J.outilAnonymat(code, args, rpc);
   if (name === "classement") return await globalThis.__TE4J.outilClassement(code, args, rpc);
+  if (name === "tableau") return await globalThis.__TE4J.outilTableau(code, args, rpc);
   throw new Error("outil inconnu : " + name);
 }
 

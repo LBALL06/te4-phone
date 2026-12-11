@@ -56,6 +56,8 @@ J.nouvelleJournee = async function (code, args, rpc) {
   const rangDe = {}; for (const j of (X.classementATP || []).concat(X.classementWTA || [])) rangDe[J.norm(j.nom)] = j.rang;
   const paysTournoi = /Paris|Monaco|Lyon|Metz/i.test(ville) ? "France" : null;
   const fichesOut = [], actuOut = [], matchsOut = [], programmeTexte = [], classementsOut = [], wtaSecours = [], nouvellesTop75 = [], retraitesWTA = [], nouvellesTop200 = [];
+  // 1.1 : la santé du serveur (ce qui bloquait ou manquait, et ce qui a été réparé) : une section du brief, seulement quand il y a quelque chose
+  const sante = [];
   let odjDemainTexte = "";
   const tournoisEnCours = [], blessures = [];
 
@@ -81,6 +83,12 @@ J.nouvelleJournee = async function (code, args, rpc) {
       const b = J.tournoiBase(c, X.tournois || []);
       const ms = b ? (await rpc("gpt_jour_matchs", { code, tournois: [b.id] })) || [] : [];
       if (ms.length) tabsExistants[c.id] = Object.assign(J.tableauDepuisBase(J.tailleWTA(c) >= 96 ? 128 : J.tailleWTA(c) > 32 ? 64 : 32, ms, (b.infos || {}).tableau || null), { cree: true, du: c.date_debut, au: c.date_fin || c.date_debut, categorie: J.categorieWTA(c), titre: c.titre, entrants: J.tailleWTA(c) });
+    }
+    // 1.1 : ce qui manque au tableau et existe dans les résultats écrits à part y revient (un import ne peut plus rien effacer)
+    for (const t of J.reconcilierTous(tabsExistants, X)) {
+      sante.push(`${t.titre} : ${t.retrouves.length} résultat${t.retrouves.length > 1 ? "s" : ""} manquai${t.retrouves.length > 1 ? "ent" : "t"} au tableau et y ${t.retrouves.length > 1 ? "sont revenus" : "est revenu"} (${t.retrouves.map(r => `${r.tour} ${r.vainqueur} ${r.score || ""}`.trim()).join(" ; ")}).`);
+      const c = (X.calendrier || []).find(x => x.id === t.id) || { id: t.id };
+      for (const r of t.retrouves) if (r.date && r.date < date) matchsOut.push(J.ligneMatch(c, r, r.date));
     }
     const registre = (await rpc("gpt_wta_points", { code, du: J.addDays(date, -400), au: date })) || [];
     S = J.preparerWTA({ date, cal: X.calendrier || [], X, par, une, reglages, noms, programme, absentes, absences, absentesLe, registre, tabsExistants });
@@ -157,6 +165,7 @@ J.nouvelleJournee = async function (code, args, rpc) {
     const o = J.finirWTA(S);
     fichesOut.push(...o.fiches); matchsOut.push(...o.matchs); for (const bl of o.blessures) blessures.push(bl); classementsOut.push(...o.classements);
     wtaSecours.push(...(o.secours || []));
+    sante.push(...(o.sante || []));
     retraitesWTA.push(...(o.retraites || []));
     nouvellesTop200.push(...(o.top200 || []));
     // une joueuse qui entre dans le top 75 sans fiche de personnalité : une note pour Claude (il l'écrit), et une ligne dans le brief
@@ -207,7 +216,7 @@ J.nouvelleJournee = async function (code, args, rpc) {
     exclusCircuit: [noms.joueur, noms.partenaire].concat((une("cercles") || { joueurs: [] }).joueurs.filter(j => j.cercle === "proche").map(j => j.nom)).filter(Boolean),
     exclusSite: [noms.joueur].filter(Boolean),
     matchsRecents: matchsPasses.filter(m => !journees.some(j => (j.remarquables || []).includes(m.id))).sort((a, b) => (b.ordre || 0) - (a.ordre || 0)).slice(0, 24),
-    aFaireTE4: par("a-faire-te4").map(f => f.data), programmeTexte, odjAujourdhuiTexte, odjDemainTexte, joueurIci, wtaSecours, nouvellesTop75, retraitesWTA, nouvellesTop200, nouveauxTop75ATP,
+    sante, aFaireTE4: par("a-faire-te4").map(f => f.data), programmeTexte, odjAujourdhuiTexte, odjDemainTexte, joueurIci, wtaSecours, nouvellesTop75, retraitesWTA, nouvellesTop200, nouveauxTop75ATP,
     anonymat: ANO, persoDe: J.persosParCle ? J.persosParCle(X.persos, true) : (() => null), relations: REL ? REL.R : null, relNouveaux: REL ? REL.nouveaux : [], relNotes: REL ? REL.notesLues : []
   };
   const b = J.brief(C);

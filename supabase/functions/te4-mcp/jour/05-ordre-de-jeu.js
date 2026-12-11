@@ -290,14 +290,15 @@ J.unMatchWTA = function (tab, m, date, ville, ctx) {
 };
 // le match de la compagne d'un jour passé qui n'a jamais été joué avec son outil : le serveur le joue (secours), sinon le tableau s'arrête
 // (les tours du tableau et ceux du programme s'alignent par la fin : un tableau qui commence en cours de tournoi a moins de tours)
-J.matchsEnRetard = function (tab, prog, jour, partenaire) {
-  if (!partenaire) return [];
+J.matchsEnRetard = function (tab, prog, jour, partenaire, tous) {
+  if (!partenaire && !tous) return [];
   const tt = J.toursDe(tab.taille), tp = Object.keys(prog), out = [];
   tt.forEach((tour, i) => {
     const jours = prog[tp[tp.length - tt.length + i]] || prog[tour];
     const dernier = jours && jours[jours.length - 1];
     if (!dernier || dernier >= jour) return;
-    for (const m of J.joueursDuTour(tab, tour)) if (!m.res && m.a && m.b && (m.a === partenaire || m.b === partenaire)) out.push(Object.assign({ jour: dernier }, m));
+    // tous (1.1) : n'importe quel match en retard, pas seulement celui de la compagne
+    for (const m of J.joueursDuTour(tab, tour)) if (!m.res && m.a && m.b && (tous || m.a === partenaire || m.b === partenaire)) out.push(Object.assign({ jour: dernier }, m));
   });
   return out;
 };

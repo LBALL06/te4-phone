@@ -31,6 +31,23 @@ begin
            or (f.type = 'journee' and f.id = 'journee-' || jour::text)
            or (f.type = 'odj' and (f.data->>'date') in (jour::text, (jour + 1)::text))
            or (f.type = 'resultats-jour' and (f.data->>'date') >= (least(jour, coalesce(depuis, jour)) - 1)::text and (f.data->>'date') <= jour::text)), '[]'::jsonb),
+    -- 1.1 (11 déc. 2026) : les résultats écrits à part des tableaux en cours (fiches resultats-jour et matchs WTA de la base), en bref :
+    -- le serveur remet dans le tableau ce qui y manque (un import l'avait remis à un état ancien)
+    'resultatsTableaux', coalesce((select jsonb_agg(z.x) from (
+        select jsonb_build_object('tournoi', f.data->>'tournoi', 'date', f.data->>'date', 'cle', m->>'cle', 'a', m->>'a', 'b', m->>'b',
+               'vainqueur', m->>'vainqueur', 'score', m->>'score', 'ref', m->>'ref', 'fin', m->>'fin',
+               'secours', coalesce((m->>'secours')::boolean, false), 'source', coalesce(m->>'source', 'resultats')) as x
+          from public.base_fiches f cross join lateral jsonb_array_elements(coalesce(f.data->'matchs', '[]'::jsonb)) m
+          where f.type = 'resultats-jour' and m->>'vainqueur' is not null and m->>'cle' is not null
+            and exists (select 1 from public.base_fiches t where t.type = 'tableau' and t.id = 'tableau-' || (f.data->>'tournoi')
+                          and coalesce(t.data->>'au', '9999') >= (least(jour, coalesce(depuis, jour)) - 2)::text)
+        union all
+        select jsonb_build_object('tournoi', m.tournoi_id, 'date', m.date, 'cle', substr(m.id, length(m.tournoi_id) + 2), 'a', m.joueur_a, 'b', m.joueur_b,
+               'vainqueur', m.vainqueur, 'score', m.score, 'ref', m.ref, 'secours', false, 'source', 'base')
+          from public.base_matchs m
+          where m.circuit = 'WTA' and m.vainqueur is not null and m.id like m.tournoi_id || '-%'
+            and exists (select 1 from public.base_fiches t where t.type = 'tableau' and t.id = 'tableau-' || m.tournoi_id
+                          and coalesce(t.data->>'au', '9999') >= (least(jour, coalesce(depuis, jour)) - 2)::text)) z), '[]'::jsonb),
     'calendrier', coalesce((select jsonb_agg(to_jsonb(c)) from public.base_calendrier c
         where c.date_debut <= jour + 1 and coalesce(c.date_fin, c.date_debut) >= least(jour, coalesce(depuis, jour)) - 1), '[]'::jsonb),
     'tournois', coalesce((select jsonb_agg(to_jsonb(t)) from public.base_tournois t where t.annee = extract(year from jour)::int), '[]'::jsonb),

@@ -187,6 +187,8 @@ J.brief = function (C) {
   const ent = (C.entourage && C.entourage.personnes) || [];
   L.push(`BRIEF DU MATIN — ${J.dateLongue(C.date)} · ${C.ville}${ctx.segment && ctx.segment.titre ? " (" + ctx.segment.titre + ")" : ""}`);
   L.push("Pour toi seulement : rien de ce brief ne se dit tel quel dans le récit. Ce qui s'est passé dans le chat prime toujours.");
+  // 1.1 : la santé du serveur, seulement quand quelque chose bloquait, manquait ou a été réparé ce matin
+  if ((C.sante || []).length) { L.push(""); L.push("SANTÉ DU SERVEUR (pour toi ; si un résultat ci-dessous contredit ce que le chat a raconté, le chat prime : signale-le en une ligne hors-jeu) :"); for (const s of C.sante) L.push("- " + s); }
 
   // météo + UE
   const meteo = J.meteoDuJour(C.date, C.ville, { canon: C.meteoCanon || {} });

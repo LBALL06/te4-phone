@@ -117,6 +117,8 @@ async function bread(fs) {
     go(DImport);
   } catch (e) { console.error(e); toast("Fichier illisible"); }
 }
+/* les fiches que le jeu écrit pendant les chats : un import les crée si elles manquent, sans jamais les remplacer (1.1) */
+const BJEU = /^(odj-|tableau-|resultats-|wtapts-|wta-etat$|wta-vivier$|journee-|srv-|a-faire-claude|relations-note$|rel-|relx-|monde-etat$|monde-memoire$|anonymat-x$|technique-)/;
 function DImport() {
   const p = BX.pending;
   if (!p) return bview("Importer", "Données", h("div", { class: "li small mute" }, "Rien à importer"));
@@ -161,8 +163,14 @@ function DImport() {
           const part = []; let size = 0;
           while (i < t.lignes.length && part.length < 400 && (size < 200000 || !part.length)) { const l = t.lignes[i++]; size += JSON.stringify(l).length; part.push(l); }
           /* « ajout » : seulement ce qui manque (ce que le serveur a changé pendant le jeu ne bouge pas) */
-          const { error } = await sbq().from(t.table).upsert(part, { onConflict: meta.pk, defaultToNull: false, ignoreDuplicates: t.mode === "ajout" });
-          if (error) throw error;
+          /* 1.1 (11 déc. 2026) : ce que le jeu écrit pendant les chats (tableaux, résultats du jour, journées, relations, état de la WTA…)
+             n'est jamais remplacé par un import, quel que soit son mode : un vieux fichier avait remis le tableau dames de Roland-Garros au 1er juin */
+          const jeu = t.table === "base_fiches" ? part.filter(l => BJEU.test(String(l.id || ""))) : [], autres = jeu.length ? part.filter(l => !jeu.includes(l)) : part;
+          for (const [lot, garder] of [[autres, t.mode === "ajout"], [jeu, true]]) {
+            if (!lot.length) continue;
+            const { error } = await sbq().from(t.table).upsert(lot, { onConflict: meta.pk, defaultToNull: false, ignoreDuplicates: garder });
+            if (error) throw error;
+          }
           done += part.length;
           prog.textContent = meta.l + " : " + nfr(done) + " / " + nfr(total);
         }

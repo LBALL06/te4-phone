@@ -51,8 +51,11 @@ J.matchCompagne = async function (code, args, rpc) {
   }
   // son match : le premier match pas encore joué où elle est, dans les tableaux en cours
   let trouve = null;
+  const RT = J.resultatsParTournoi ? J.resultatsParTournoi(X) : {};
   for (const f of par("tableau")) {
     const tab = f.data; if (!tab || !tab.slots) continue;
+    // 1.1 : le tableau d'abord remis d'aplomb avec les résultats écrits à part (un import peut l'avoir remis à un état ancien)
+    if (J.reconcilierTableau) J.reconcilierTableau(tab, RT[f.id.replace(/^tableau-/, "")] || []);
     // les Finales : ses matchs de poule (le jour prévu ou avant)
     if (tab.finales && !trouve) { const r = (tab.rr || []).find(r => (r.a === P || r.b === P) && !tab.resultats["RR-" + r.i] && r.jour <= date); if (r) { trouve = { f, tab, tour: "RR", m: { a: r.a, b: r.b, tour: "RR", i: r.i } }; break; } }
     for (const tour of J.toursDe(tab.taille)) {
