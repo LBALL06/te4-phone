@@ -281,6 +281,7 @@ J.brief = function (C) {
   // 1.1 : qui parle, où, de quoi (le serveur décide ; les mots sont au narrateur) ; les sujets hors tennis
   if ((C.declas || []).length) { L.push(""); L.push("QUI PARLE (hier soir et aujourd'hui ; on l'apprend par le téléphone, la télé, un journaliste, quelqu'un ; les mots sont à toi, dans l'esprit de la personne, jamais une accusation grave ; personne ne parle d'un match qu'il n'a pas joué comme s'il y était) :"); for (const d of C.declas) L.push("- " + d.texte); }
   if (J.texteDossiers) J.texteDossiers(L, C);
+  if (C.cote && (C.cote.lignes || []).length) { L.push(""); L.push(...C.cote.lignes); L.push("  Un moment qui compte dans son pays (une punchline, un geste, un clash, la fédération, l'équipe nationale, une exhibition pour l'argent, une prise de position) : outil cote, noter."); }
   if (J.texteSujets) L.push(...J.texteSujets(C.sujets || [], C));
   if (circuit.length) { L.push(""); L.push("LE CIRCUIT AUJOURD'HUI (on l'apprend par le téléphone ou par quelqu'un ; ça ne devient un UE que si ça touche ta compagne) :"); for (const e of circuit) L.push(`- ${e.titre}${e.note ? " (" + e.note + ")" : ""}.`); }
   const remarquables = (C.matchsRecents || []).map(m => ({ m, r: J.scoreRemarquable(m) })).filter(x => x.r).slice(0, 4);

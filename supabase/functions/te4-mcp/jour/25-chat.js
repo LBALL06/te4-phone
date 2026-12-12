@@ -239,6 +239,8 @@ J.outilReseaux = async function (code, args, rpc) {
   else L.push("", "Rien de nouveau dans le monde depuis le dernier fil : le fil vit de ce qui tourne encore, des débats, du reste du sport.");
   const j = (ctx.fiches || []).find(f => f.type === "journee" && f.id === "journee-" + etat.date), dc = (j && j.data && j.data.declas) || [];
   if (dc.length) { L.push("", "QUI A PARLÉ (le serveur dit qui, où et de quoi ; les mots, c'est toi, dans l'esprit de sa fiche ; jamais une accusation grave) :"); for (const d of dc) L.push("- " + (d.texte || d)); }
+  const cl = J.coteReseaux ? await J.coteReseaux(code, rpc) : [];
+  if (cl.length) { L.push("", "SON PAYS (pour doser les voix de son pays dans le fil ; jamais un chiffre) :"); for (const x of cl) L.push(x); }
   const tr = (E.traces || []).filter(t => t.quand > maint - 1440 * 7).slice(-6);
   if (tr.length) { L.push("", "CE QUI TOURNE DÉJÀ (des fils d'avant : ça peut revenir, jamais mot pour mot) :"); for (const t of tr) { if (t.memes.length) L.push(`- ${J.mQuand(t.quand).slice(0, 10)} : ${t.memes.join(" · ")}`); for (const p of t.posts.slice(0, 2)) L.push(`  · ${p}`); } }
   L.push("", `LA TAILLE : ${plus === "énorme" ? "un fil énorme (30 posts et plus, chacun avec ses réponses, des embrouilles qui durent)" : plus === "gros" ? "un gros fil (15 à 25 posts)" : plus === "moyen" ? "un fil moyen (8 à 12 posts)" : "un petit fil (5 à 8 posts : le reste du sport, l'actu, les débats)"}.`);
