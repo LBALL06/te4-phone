@@ -34,11 +34,18 @@ J.courtsDe = id => J.COURTS[J.cleProgramme(id) || ""] || J.COURTS[Object.keys(J.
 J.toursDe = taille => { const n = Math.round(Math.log2(taille)); return Array.from({ length: n }, (_, i) => i === n - 1 ? "F" : i === n - 2 ? "SF" : i === n - 3 ? "QF" : "R" + (i + 1)); };
 J.TOUR_BASE = { T1: "R1", T2: "R2", T3: "R3", "8e": "R4", QF: "QF", SF: "SF", F: "F", R1: "R1", R2: "R2", R3: "R3", R4: "R4" };
 // le système fixe d'une semaine (T&M § 11) : la finale le dimanche, les demies le samedi, les quarts le vendredi, le reste du lundi au jeudi
-J.programmeSemaine = function (lundi, taille) {
+// 1.1 (12 déc. 2026) : la semaine juste avant un Grand Chelem (S2, S20, S25 et S34 du calendrier), la finale est le samedi,
+// comme dans la réalité (Adelaide, Auckland, Hobart ; Genève, Strasbourg ; Eastbourne, Majorque, Bad Homburg ; Winston-Salem,
+// Monterrey) : les quarts le jeudi, les demies le vendredi, les premiers tours du lundi au mercredi.
+J.SEMAINES_FIN_SAMEDI = [2, 20, 25, 34];
+J.finSamedi = date => !!date && !!J.semaineIso && J.SEMAINES_FIN_SAMEDI.includes(J.semaineIso(date));
+J.programmeSemaine = function (lundi, taille, samedi) {
   const tours = J.toursDe(taille), out = {};
-  const fin = { F: [6], SF: [5], QF: [4] };
+  const fin = samedi ? { F: [5], SF: [4], QF: [3] } : { F: [6], SF: [5], QF: [4] };
   const avant = tours.filter(t => !fin[t]);
-  const jours = avant.length === 1 ? [[0, 1, 2]] : avant.length === 2 ? [[0, 1], [2, 3]] : avant.length === 3 ? [[0, 1], [2], [3]] : avant.map((_, i) => [Math.min(i, 3)]);
+  const jours = samedi
+    ? (avant.length === 1 ? [[0, 1, 2]] : avant.length === 2 ? [[0, 1], [1, 2]] : avant.map((_, i) => [Math.min(i, 2)]))
+    : (avant.length === 1 ? [[0, 1, 2]] : avant.length === 2 ? [[0, 1], [2, 3]] : avant.length === 3 ? [[0, 1], [2], [3]] : avant.map((_, i) => [Math.min(i, 3)]));
   avant.forEach((t, i) => { out[t] = jours[i].map(k => J.addDays(lundi, k)); });
   for (const t of ["QF", "SF", "F"]) if (tours.includes(t)) out[t] = fin[t].map(k => J.addDays(lundi, k));
   return out;
@@ -59,7 +66,7 @@ J.programmeDe = function (tournoi, circuit) {
   const p = k && J.PROGRAMMES[k][circuit];
   if (p && String(Object.values(p)[0][0]).slice(0, 4) === String(tournoi.date_debut || "").slice(0, 4)) return p;
   if (tournoi.date_fin && J.joursEntre(tournoi.date_debut, tournoi.date_fin) >= 9) return J.programmeDeuxSemaines(tournoi.date_debut, tournoi.date_fin, tournoi.taille || 32, circuit);
-  return J.programmeSemaine(tournoi.date_debut, tournoi.taille || 32);
+  return J.programmeSemaine(tournoi.date_debut, tournoi.taille || 32, J.finSamedi(tournoi.date_debut));
 };
 J.toursDuJour = function (prog, date) {
   const out = [];
