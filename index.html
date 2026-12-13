@@ -3355,15 +3355,95 @@ async function qall(mk) { const out = []; for (let i = 0; ; i += 1000) { const {
 const lvJoueurs = () => bget("lv|joueurs", () => qall(() => sbq().from("base_joueurs").select("id,nom,abrege,circuit,pays,age,statut").order("id")));
 const lvTournois = () => bget("lv|tournois", () => qall(() => sbq().from("base_tournois").select("id,nom,circuit,annee,semaine,categorie,surface,taille,champion,finaliste,score_finale,source,infos").order("id")));
 function lvIdx() {
-  const j = lvJoueurs(), t = lvTournois();
-  if (!j || j.erreur || !t || t.erreur) return null;
-  if (LV.idx && LV.idx.j === j && LV.idx.t === t) return LV.idx;
+  const j = lvJoueurs(), t0 = lvTournois();
+  if (!j || j.erreur || !t0 || t0.erreur) return null;
+  const tb = lvTableaux();
+  if (LV.idx && LV.idx.j === j && LV.idx.t0 === t0 && LV.idx.tb === tb) return LV.idx;
   const byName = {}, byId = {}, tById = {};
   j.forEach(x => { byId[x.id] = x; byName[x.nom] = x; if (x.abrege && !byName[x.abrege]) byName[x.abrege] = x; });
   /* les pays des joueuses absents de la base : ceux du classement de la démo */
   ((D.rank && D.rank.wta) || []).forEach(p => { const x = byName[p.n]; if (x && !x.pays && p.c) x.pays = p.c; });
+  const t = t0.slice();
   t.forEach(x => tById[x.id] = x);
-  return (LV.idx = { j, t, byName, byId, tById });
+  if (tb) lvServeurDans(t, tById, tb);
+  return (LV.idx = { j, t, t0, tb, byName, byId, tById });
+}
+
+/* 13 déc. 2026 — les tableaux du serveur (fiches type tableau : les tournois WTA qu'il tire et joue). Ces tournois n'ont pas de
+   ligne dans base_tournois : la page Tournaments disait « The draw has not been made yet », les matchs d'une joueuse portaient
+   l'id du calendrier et ses titres manquaient. Ils entrent dans l'index (nom, semaine, catégorie, championne une fois la finale
+   jouée à l'heure de la partie) ; leur page montre le tableau du serveur tour par tour, un résultat seulement une fois le match fini ;
+   un tournoi de la base qui a aussi un tableau du serveur (Roland-Garros dames 2027) prend sa championne. */
+function lvTableaux() {
+  const v = bget("lv|tabs|" + curYear() + "|" + Math.floor(Date.now() / 300000), () => q(sbq().from("base_fiches")
+    .select("id,tournoi:data->>tournoi,titre:data->>titre,du:data->>du,au:data->>au,categorie:data->>categorie,taille:data->taille,slots:data->slots,resultats:data->resultats")
+    .eq("type", "tableau").like("id", "tableau-cal-" + curYear() + "-%")));
+  if (v && !v.erreur && Array.isArray(v)) LV.tabs = v;
+  return LV.tabs || null;
+}
+const LV_TOURS = taille => { const n = Math.max(1, Math.round(Math.log2(taille || 2))); return Array.from({ length: n }, (_, i) => i === n - 1 ? "F" : i === n - 2 ? "SF" : i === n - 3 ? "QF" : "R" + (i + 1)); };
+const lvTourLib = (k, n) => { const d = n - 1 - k; return d === 0 ? "Finale" : d === 1 ? "Demies" : d === 2 ? "Quarts" : d === 3 ? "8es" : (k + 1) + (k === 0 ? "er" : "e") + " tour"; };
+/* un résultat se voit une fois le match fini (sa date passée, ou aujourd'hui après son heure de fin) */
+const lvFini = (r, n) => !!(r && r.vainqueur && r.date && (r.date < n.date || (r.date === n.date && (!r.fin || r.fin <= n.heure))));
+/* un tableau du serveur → les tours de la page (le vainqueur d'abord, comme les tableaux de la démo) et la finale si elle est jouée */
+function lvTabTours(tab, n) {
+  const taille = Number(tab.taille) || (tab.slots || []).length || 2, tours = LV_TOURS(taille), R = tab.resultats || {};
+  let ent = (tab.slots || []).slice(0, taille); const rounds = []; let finale = null;
+  tours.forEach((t, k) => {
+    const ms = [], next = [];
+    for (let i = 0; i < ent.length / 2; i++) {
+      const a = ent[2 * i], b = ent[2 * i + 1], r = R[t + "-" + i], ok = lvFini(r, n);
+      next.push(a === "BYE" ? b : b === "BYE" ? a : ok ? r.vainqueur : null);
+      if (a === "BYE" || b === "BYE" || (!a && !b && !ok)) continue;
+      if (ok) {
+        const p = r.vainqueur, o = a === p ? b : b === p ? a : (a || b);
+        ms.push([p, o || "—", String(r.score || "").replace(/,\s*/g, " ")]);
+        if (t === "F") finale = { champion: p, finaliste: o || null, score: r.score || null };
+      } else ms.push([a || "TBD", b || "TBD", "à venir"]);
+    }
+    rounds.push([lvTourLib(k, tours.length), ms]);
+    ent = next;
+  });
+  return { rounds, finale };
+}
+/* le nom, la ville et la surface du calendrier de la démo (même semaine, même circuit, même nom) */
+function lvDemoLigne(circ, w, nom) {
+  try {
+    const s = (D.season || []).find(x => x.s === w), lignes = s ? (circ === "WTA" ? s.wta : s.atp) : [], nn = lvNorm(nom).slice(0, 5);
+    for (const l of lignes) {
+      const p = l.replace(/^\S+\s+/, "").split(" — ");
+      if (nn && (lvNorm(p[1]).slice(0, 5) === nn || lvNorm(p[2]).slice(0, 5) === nn)) return { nom: p[1] || nom, ville: circ === "WTA" ? (p[2] || "") : (p[1] || ""), surface: circ === "WTA" ? (p[3] || "") : "" };
+    }
+  } catch (e) {}
+  return null;
+}
+function lvServeurDans(t, tById, tb) {
+  const n = now(), lie = {};
+  t.filter(x => x.annee === curYear()).forEach(x => lvCalIds(x).forEach(c => { if (!lie[c]) lie[c] = x; }));
+  for (const f of tb) {
+    const m = /^cal-(\d{4})-s(\d+)-(atp|wta)-(.+)$/.exec(f.tournoi || "");
+    if (!m || !Array.isArray(f.slots)) continue;
+    const { finale } = lvTabTours(f, n), b = lie[f.tournoi];
+    if (b) {   /* un tournoi de la base : ses matchs écrits sous l'id du calendrier le retrouvent ; sa championne s'il n'en a pas */
+      let x = b;
+      if (!b.champion && finale) { x = Object.assign({}, b, { champion: finale.champion, finaliste: b.finaliste || finale.finaliste, score_finale: b.score_finale || finale.score }); const i = t.indexOf(b); if (i >= 0) t[i] = x; tById[b.id] = x; }
+      tById[f.tournoi] = x;
+      continue;
+    }
+    const circ = m[3].toUpperCase(), w = +m[2], dm = lvDemoLigne(circ, w, f.titre || m[4]) || {};
+    const x = { id: f.tournoi, nom: dm.nom || f.titre || m[4], ville: dm.ville || "", circuit: circ, annee: +m[1], semaine: w, categorie: f.categorie || "", surface: dm.surface || "",
+      taille: Number(f.taille) || null, champion: finale ? finale.champion : null, finaliste: finale ? finale.finaliste : null, score_finale: finale ? finale.score : null,
+      source: "serveur", infos: { serveur: true, debut: f.du || null, fin: f.au || null } };
+    t.push(x); tById[x.id] = x;
+  }
+}
+/* la page d'un tournoi du serveur : son tableau, avec la page des tableaux de la démo */
+function lvTournServeur(t, top) {
+  const f = (LV.tabs || []).find(x => x.tournoi === t.id);
+  const T = f ? lvTabTours(f, now()) : null, sem = t.taille >= 96 ? [t.semaine, t.semaine + 1] : [t.semaine];
+  const champ = T && T.finale ? T.finale.champion : null;
+  return AtpTourn({ tour: t.circuit, cat: t.categorie || "", nom: t.nom, ville: t.ville || "", s: sem,
+    t: T ? { s: sem, m: t.circuit === "ATP" ? T.rounds : [], w: t.circuit === "WTA" ? T.rounds : [], mc: t.circuit === "ATP" ? champ : null, wc: t.circuit === "WTA" ? champ : null, serveur: true } : null }, top);
 }
 function tWeek(t) {
   if (!t) return 0;
@@ -3615,7 +3695,7 @@ function LvOrdres(n) {
 const lvCalIds = t => { const w = t && (t.semaine || tWeek(t)); if (!t || !w || !t.annee || !t.circuit) return []; return [w, w - 1, w + 1].filter(x => x > 0).map(x => "cal-" + t.annee + "-s" + x + "-" + String(t.circuit).toLowerCase() + "-" + bslug(t.nom)); };
 const lvMatchsT = (id, live) => {
   const k = "lv|tm|" + id + (live ? "|" + Math.floor(Date.now() / 300000) : "");
-  const t0 = LV.idx && LV.idx.tById ? LV.idx.tById[id] : null, ids = [id].concat(lvCalIds(t0));
+  const t0 = LV.idx && LV.idx.tById ? LV.idx.tById[id] : null, ids = [...new Set([id].concat(t0 ? [t0.id] : [], lvCalIds(t0)))];
   const v = bget(k, async () => {
     const l = await q(sbq().from("base_matchs").select("*").in("tournoi_id", ids).order("ordre").limit(1000));
     /* un même match écrit deux fois (le fichier et le serveur) : on garde celui qui a un vainqueur */
@@ -3707,7 +3787,7 @@ function LvTournois(top) {
     try {
       seasonTournaments().forEach(x => {
         if (LV.circ !== "tous" && x.tour !== LV.circ) return;
-        const has = items.some(i => i.tour === x.tour && Math.abs(i.s - x.s[0]) <= 1 && (i.nom.toLowerCase().slice(0, 4) === (x.ville || x.nom).toLowerCase().slice(0, 4) || i.nom.toLowerCase().slice(0, 4) === x.nom.toLowerCase().slice(0, 4)));
+        const has = items.some(i => i.tour === x.tour && Math.abs(i.s - x.s[0]) <= 1 && [x.ville || x.nom, x.nom].some(z => lvNorm(i.nom).slice(0, 4) === lvNorm(z).slice(0, 4)));
         if (!has) items.push({ demo: x, s: x.s[0], nom: x.nom, tour: x.tour, cat: x.cat });
       });
     } catch (e) { console.error(e); }
@@ -3772,6 +3852,7 @@ const lvAvenirCard = x => h("div", { class: "mt", style: isUs(x.a) || isUs(x.b) 
 function LvTourn(id, top) {
   top.static = false;
   const ix = lvIdx(), t = ix && ix.tById[id];
+  if (t && t.infos && t.infos.serveur) return lvTournServeur(t, top);
   const ms = lvMatchsT(id, !!(t && !t.champion && t.annee === curYear()));
   const wrap = h("div");
   let attente = false;
@@ -3985,7 +4066,7 @@ function AtpTourn(t, top) {
   const wrap = h("div");
   const head = h("div", { style: "padding:0 16px 10px" });
   const mt = ([a, b, s]) => { const done = s && s !== "à venir", me = MOI_RE().test(a + b); return h("div", { class: "mt", style: me ? "box-shadow:inset 3px 0 0 #c6f432" : "" }, h("div", { class: "pl" }, h("span", { style: (done ? "font-weight:700;" : "") + (me && MOI_RE().test(a) ? "color:#c6f432" : "") }, a + (done ? " ✓" : "")), h("span", { style: "font-variant-numeric:tabular-nums" }, done ? s : "")), h("div", { class: "pl" }, h("span", { style: done ? "opacity:.55" : "" }, b), h("span", { class: "tiny", style: "color:#8aa0bd" }, done ? "" : s === "à venir" ? "upcoming" : s || "score not available"))); };
-  const drawHead = g => { const champ = T ? (g === "m" ? T.mc : T.wc) : null; head.replaceChildren(h("div", { class: "tiny", style: "color:#8aa0bd;font-weight:700" }, catEN(t.cat.replace("GRAND CHELEM", "Grand Chelem").replace("MASTERS ", "Masters ")) + " · " + t.tour), h("div", { style: "font-size:24px;font-weight:800;line-height:1.15" }, tNom(t.nom)), h("div", { class: "small", style: "color:#8aa0bd" }, tNom(t.ville || "") + " · Week " + t.s.join("–") + (st === "live" ? " · in progress" : "")), champ && st === "fini" ? h("div", { style: "margin-top:6px;font-weight:700" }, "🏆 " + champ) : null); };
+  const drawHead = g => { const champ = T ? (g === "m" ? T.mc : T.wc) : null; head.replaceChildren(h("div", { class: "tiny", style: "color:#8aa0bd;font-weight:700" }, catEN(t.cat.replace("GRAND CHELEM", "Grand Chelem").replace("MASTERS ", "Masters ")) + " · " + t.tour), h("div", { style: "font-size:24px;font-weight:800;line-height:1.15" }, tNom(t.nom)), h("div", { class: "small", style: "color:#8aa0bd" }, tNom(t.ville || "") + " · Week " + t.s.join("–") + (st === "live" ? " · in progress" : "")), champ && (st === "fini" || (T && T.serveur)) ? h("div", { style: "margin-top:6px;font-weight:700" }, "🏆 " + champ) : null); };
   const draw = g => {
     top.g = g; drawHead(g);
     const rounds = T ? T[g] : [];
@@ -3997,7 +4078,7 @@ function AtpTourn(t, top) {
     const btns = rounds.map(([l], i) => h("button", { class: i === ri ? "on" : "", onclick: () => { ri = i; top.r = i; btns.forEach((b, j) => b.classList.toggle("on", j === i)); fillList(); } }, roundEN(l)));
     const rt = h("div", { class: "rtabs" }, btns);
     fillList();
-    wrap.replaceChildren(gt, rt, list, h("div", { class: "tiny", style: "color:#8aa0bd;padding:6px 16px 20px" }, "Only the matches kept in your game are shown."));
+    wrap.replaceChildren(gt, rt, list, h("div", { class: "tiny", style: "color:#8aa0bd;padding:6px 16px 20px" }, T && T.serveur ? "A result appears once the match is over." : "Only the matches kept in your game are shown."));
     requestAnimationFrame(() => { const on = rt.querySelector(".on"); if (on) rt.scrollLeft = Math.max(0, on.offsetLeft - rt.offsetLeft - (rt.clientWidth - on.clientWidth) / 2); });
   };
   draw(top.g || (t.tour === "WTA" && hasW ? "w" : hasM ? "m" : hasW ? "w" : "m"));

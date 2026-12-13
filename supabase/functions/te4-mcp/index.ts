@@ -224,7 +224,7 @@ const TOOLS = [
   {
     name: "ecrireCarnet",
     title: "Écrire sur le téléphone de Lucas",
-    description: "Envoie sur le téléphone de Lucas ce qu'il reçoit (messages WhatsApp ou Instagram, mails, évènements, posts et réponses des autres sur X et Instagram) au lieu de l'écrire en entier dans le récit, et avance l'heure de la partie. À appeler à la fin de chaque réponse, au moins avec heure_partie.",
+    description: "Envoie sur le téléphone de Lucas ce qu'il reçoit (messages WhatsApp ou Instagram, mails, évènements ; et, seulement quand « à écrire » le demande, un commentaire sous un de ses posts Instagram ou une réponse sous son tweet) au lieu de l'écrire en entier dans le récit, et avance l'heure de la partie. Le fil X et Instagram des autres s'écrit dans le chat (outil reseaux), jamais ici. À appeler à la fin de chaque réponse, au moins avec heure_partie.",
     inputSchema: { type: "object", properties: ECRIRE_PROPS, additionalProperties: false },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
   },
