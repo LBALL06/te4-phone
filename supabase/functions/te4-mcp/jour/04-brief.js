@@ -247,6 +247,11 @@ J.brief = function (C) {
     for (const [g, l] of Object.entries(parGroupe)) L.push(`- ${nomsG[g] || g} : ${l.join(", ")}.`);
   }
 
+  // 1.2 : la mémoire de la carrière (31-memoire.js) : les lieux d'ici, le guide du tournoi, un fil jamais fermé ; plus bas, le face-à-face et une de ses phrases
+  let MEMO = { lieux: [], presse: [], journee: {} };
+  if (J.memoireDuJour && (C.memoireFiches || []).length) { try { MEMO = J.memoireDuJour(C, ctx, J.salleDePresse(C, ctx)); } catch (e) { MEMO = { lieux: [], presse: [], journee: {} }; } }
+  for (const l of MEMO.lieux) { L.push(""); L.push(l); }
+
   // sur le site
   const site = J.surLeSite(C);
   const croiser = ctx.contexte === "tournoi" ? J.aCroiser(C, site) : [];
@@ -275,6 +280,7 @@ J.brief = function (C) {
   if (presse) {
     L.push(""); L.push(`SALLE DE PRESSE (si tu as une conférence) : ${presse.journalistes.map(j => j.titre.includes(" — ") || !(j.data && j.data.media) ? j.titre : `${j.titre} (${j.data.media})`).join(" ; ")}. Les autres questions : d'autres journalistes, vrais ou inventés.${presse.dejaDeuxFois.length ? " Déjà deux fois cette semaine, pas aujourd'hui : " + presse.dejaDeuxFois.join(", ") + "." : ""}`);
   }
+  if (MEMO.presse.length) { if (!presse) L.push(""); L.push(...MEMO.presse); }
 
   // le monde
   const circuit = J.vieDuCircuit(Object.assign({}, C, { siteEnLice: site.enLice.map(x => x.nom) }));
@@ -310,7 +316,8 @@ J.brief = function (C) {
       meteo: { texte: meteo.texte, tmax: meteo.tmax, pluie: meteo.pluie, intensite: meteo.intensite, canicule: meteo.canicule },
       ue: ue.taille ? { taille: ue.taille, id: ue.piste && ue.piste.id, theme: ue.piste && ue.piste.theme, ton: ue.piste && ue.piste.ton, secours: ue.secours && ue.secours.id } : null,
       croises: croiser.map(j => j.nom), presse: presse ? presse.journalistes.map(j => j.titre) : [],
-      circuit: circuit, remarquables: remarquables.map(x => x.m.id)
+      circuit: circuit, remarquables: remarquables.map(x => x.m.id),
+      memoire: MEMO.journee
     }
   };
 };

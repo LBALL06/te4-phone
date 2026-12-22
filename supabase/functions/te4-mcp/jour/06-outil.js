@@ -202,6 +202,9 @@ J.nouvelleJournee = async function (code, args, rpc) {
   // 1.2 : la cote dans son pays (cachée) et le débat du moment (30-cote.js ; rien si te4-12.sql n'est pas encore lancé)
   let COTE = null;
   if (J.coteDuJour) { try { COTE = await J.coteDuJour(code, date, rpc); } catch (e) { COTE = null; } }
+  // 1.2 (22 déc. 2026) : la mémoire de la carrière (31-memoire.js ; rien si te4-12-memoire.sql n'est pas encore lancé)
+  let MEM = [];
+  if (J.memoireLire) { try { MEM = await J.memoireLire(code, rpc); } catch (e) { MEM = []; } }
   // le matin, seuls les matchs d'avant aujourd'hui sont connus
   const matchsPasses = matchs.filter(m => !m.date || m.date < date);
   const C = {
@@ -220,6 +223,7 @@ J.nouvelleJournee = async function (code, args, rpc) {
     exclusSite: [noms.joueur].filter(Boolean),
     matchsRecents: matchsPasses.filter(m => !journees.some(j => (j.remarquables || []).includes(m.id))).sort((a, b) => (b.ordre || 0) - (a.ordre || 0)).slice(0, 24),
     sante, aFaireTE4: par("a-faire-te4").map(f => f.data), programmeTexte, odjAujourdhuiTexte, odjDemainTexte, joueurIci, wtaSecours, nouvellesTop75, retraitesWTA, nouvellesTop200, nouveauxTop75ATP,
+    memoireFiches: MEM, memoireHistorique: journees.map(j => ({ date: j.date, ville: j.ville, m: j.memoire || null })),
     anonymat: ANO, cote: COTE, persoDe: J.persosParCle ? J.persosParCle(X.persos, true) : (() => null), relations: REL ? REL.R : null, relNouveaux: REL ? REL.nouveaux : [], relNotes: REL ? REL.notesLues : []
   };
   // 1.1 : un dossier public qui bouge (29-dossiers.js)
