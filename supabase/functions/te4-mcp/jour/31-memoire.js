@@ -77,7 +77,9 @@ J.memoireFilOk = function (C, ctx, f, site, gc) {
   if (d.maison && ctx.contexte !== "maison") return false;
   if (d.ensemble && !ctx.ensemble) return false;
   if (d.gc && !(gc && J.joursEntre(gc.date_debut, C.date) >= (d.gc === "semaine2" ? 9 : 0))) return false;
-  if (d.avec && !(site.enLice || []).some(x => J.cleNom(x.nom) === J.cleNom(d.avec))) return false;
+  // « avec » : le joueur est sur le site (encore en lice d'après la base) ou dans le programme du jour (l'ATP n'est dans la base qu'une fois racontée)
+  if (d.avec && !((site.enLice || []).some(x => J.cleNom(x.nom) === J.cleNom(d.avec))
+    || J.slug((C.programmeTexte || []).join(" ")).includes(J.slug(d.avec)))) return false;
   return true;
 };
 

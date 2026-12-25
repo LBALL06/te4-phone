@@ -5068,7 +5068,7 @@ J.coteReseaux = async function (code, rpc) {
 // TE4 1.2 (22 déc. 2026) — la mémoire de la carrière : ce que le brief ressort des fiches de la 1.2 (import « te4-1.2 »).
 // Lu par gpt_memoire (te4-12-memoire.sql) : tant que ce fichier SQL n'est pas lancé, ou sans les fiches, rien ne change.
 // - les lieux d'ici (atlas) et le guide d'un Grand Chelem (Wimbledon, US Open) : en entier le premier jour dans la ville, une ligne ensuite ;
-// - un fil jamais fermé : au plus un par semaine, seulement si la ville, la date ou les gens s'y prêtent, jamais deux fois en 60 jours ;
+// - un fil jamais fermé : au plus un par semaine, seulement si la ville, la date ou les gens s'y prêtent, jamais le même en 90 jours (pas les jours de voyage) ;
 // - les jours où il joue : le face-à-face avec l'adversaire (les chiffres justes) et une de ses phrases publiques qu'un journaliste peut ressortir ;
 // - la salle de presse : l'angle des vrais journalistes tirés au sort (fiches presse-).
 // Ce qui a servi est gardé dans la journée (journee.memoire) : les jours suivants le savent.
@@ -5144,7 +5144,9 @@ J.memoireFilOk = function (C, ctx, f, site, gc) {
   if (d.maison && ctx.contexte !== "maison") return false;
   if (d.ensemble && !ctx.ensemble) return false;
   if (d.gc && !(gc && J.joursEntre(gc.date_debut, C.date) >= (d.gc === "semaine2" ? 9 : 0))) return false;
-  if (d.avec && !(site.enLice || []).some(x => J.cleNom(x.nom) === J.cleNom(d.avec))) return false;
+  // « avec » : le joueur est sur le site (encore en lice d'après la base) ou dans le programme du jour (l'ATP n'est dans la base qu'une fois racontée)
+  if (d.avec && !((site.enLice || []).some(x => J.cleNom(x.nom) === J.cleNom(d.avec))
+    || J.slug((C.programmeTexte || []).join(" ")).includes(J.slug(d.avec)))) return false;
   return true;
 };
 
@@ -5181,9 +5183,9 @@ J.memoireDuJour = function (C, ctx, presse) {
 
   // un fil jamais fermé (au plus un par semaine)
   const site = ctx.contexte === "tournoi" && J.surLeSite ? J.surLeSite(C) : { enLice: [], partis: [] };
-  if (!(C.memoireHistorique || []).some(h => h.date < C.date && J.joursEntre(h.date, C.date) < 7 && h.m && h.m.fil)) {
+  if (ctx.contexte !== "voyage" && !(C.memoireHistorique || []).some(h => h.date < C.date && J.joursEntre(h.date, C.date) < 7 && h.m && h.m.fil)) {
     const r = J.PyRandom(`TE4-FIL|${C.date}`);
-    const fils = F.filter(f => f.type === "fil" && !J.memoireVuDepuis(C, "fil", f.id, 60) && J.memoireFilOk(C, ctx, f, site, gc))
+    const fils = F.filter(f => f.type === "fil" && !J.memoireVuDepuis(C, "fil", f.id, 90) && J.memoireFilOk(C, ctx, f, site, gc))
       .map(f => ({ f, x: r.random() })).filter(({ f, x }) => x < ((f.data && f.data.p) || 0.25));
     if (fils.length) {
       const f = fils.sort((a, b) => a.x - b.x)[0].f;
